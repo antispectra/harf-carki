@@ -1,0 +1,22 @@
+name: İmza anahtarı denetimi
+# APK ya da AAB derlemez. Gizli değerlerdeki anahtar açılıyor mu ve kimliği assetlinks.json ile aynı mı diye bakar.
+on:
+  push:
+    branches: [play-hazirlik]
+    paths: ['.github/workflows/anahtar-denetimi.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  denetle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Anahtarı aç ve karşılaştır
+        env: { HC_KEYSTORE: '${{ secrets.HC_KEYSTORE }}', HC_KS_PASS: '${{ secrets.HC_KS_PASS }}' }
+        run: |
+          printf '%s' "$HC_KEYSTORE" | base64 -d > "$RUNNER_TEMP/hc.jks" || { echo "::error::HC_KEYSTORE eksik ya da bozuk yapıştırılmış"; exit 1; }
+          IZ=$(keytool -list -v -keystore "$RUNNER_TEMP/hc.jks" -storepass:env HC_KS_PASS -alias harfcarki 2>/dev/null | sed -n 's/.*SHA256: //p' | head -1)
+          rm -f "$RUNNER_TEMP/hc.jks"
+          if [ -z "$IZ" ]; then echo "::error::Anahtar bu şifreyle açılmadı"; exit 1; fi
+          if grep -q "$IZ" .well-known/assetlinks.json; then echo "Anahtar doğru"; else echo "::error::Anahtar açıldı ama kimliği farklı (eski anahtar olabilir)"; exit 1; fi
