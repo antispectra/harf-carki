@@ -1,5 +1,5 @@
 name: Android APK
-# android/ klasörü değişince (ya da elle "Run workflow" denince) APK'yı derler ve "android" sürüm sayfasına koyar.
+# android/ klasörü değişince (ya da elle "Run workflow" denince) APK'yı derler ve "android" sürüm sayfasına koyar. (ilk derleme)
 on:
   push:
     branches: [main]
