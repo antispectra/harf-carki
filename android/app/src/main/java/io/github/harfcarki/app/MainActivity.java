@@ -72,7 +72,7 @@ public class MainActivity extends ComponentActivity {
     private Consumer<Boolean> izinSonu;
     private ValueCallback<Uri[]> dosyaSonu;
     private Guncelle guncelle;
-    private String bekleyenAdres;
+    private long sonKapanma = -60000;
 
     private final ActivityResultLauncher<String[]> izinIste = registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), r -> {
         Consumer<Boolean> s = izinSonu; izinSonu = null; if (s != null) s.accept(r.containsValue(true)); });
@@ -106,6 +106,7 @@ public class MainActivity extends ComponentActivity {
             v.setPadding(i.left, i.top, i.right, i.bottom);
             return WindowInsetsCompat.CONSUMED;
         });
+        if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true);   // yalnız geliştirici derlemesinde
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -140,16 +141,16 @@ public class MainActivity extends ComponentActivity {
         super.onNewIntent(i);
         setIntent(i);
         String a = oyunAdresi(i);
-        if (!a.equals(KOK)) { if (kopru != null) olay("git", a); else web.loadUrl(a); }
+        if (!a.equals(KOK)) { if (kopru != null) olay("git", a); else if (web != null) web.loadUrl(a); else kur(a); }
     }
 
     @Override protected void onStart() { super.onStart(); ekranda = true; }
     @Override protected void onStop() { super.onStop(); ekranda = false; }
     @Override protected void onResume() {
-        super.onResume(); web.onResume();
+        super.onResume(); if (web != null) web.onResume();
         if (kopru != null) olay("izin", bildirimDurumu());
     }
-    @Override protected void onPause() { super.onPause(); web.onPause(); }
+    @Override protected void onPause() { super.onPause(); if (web != null) web.onPause(); }
     @Override protected void onDestroy() { if (web != null) { web.destroy(); web = null; } super.onDestroy(); }
 
     private void geri() {
@@ -190,8 +191,21 @@ public class MainActivity extends ComponentActivity {
         /** Bellek yetmeyip ekran motoru kapanırsa uygulama çökmesin, oyun yeniden açılsın. */
         @Override
         public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
-            kopru = null; ((FrameLayout) v.getParent()).removeView(v); v.destroy(); web = null; kur(KOK); return true;
+            kopru = null; ((FrameLayout) v.getParent()).removeView(v); v.destroy(); web = null;
+            long t = android.os.SystemClock.elapsedRealtime(); boolean ustUste = t - sonKapanma < 60000; sonKapanma = t;
+            if (ustUste) yenidenDene(); else kur(KOK);
+            return true;
         }
+    }
+
+    /** Ekran motoru üst üste kapanıyorsa sonsuz döngüye girme, kullanıcıya bırak. */
+    private void yenidenDene() {
+        boolean az = Bildirim.az(this); float d = getResources().getDisplayMetrics().density;
+        android.widget.LinearLayout k = new android.widget.LinearLayout(this); k.setOrientation(android.widget.LinearLayout.VERTICAL); k.setGravity(android.view.Gravity.CENTER); k.setBackgroundColor(ZEMIN); k.setPadding((int) (28 * d), 0, (int) (28 * d), 0);
+        android.widget.TextView t = new android.widget.TextView(this); t.setTextColor(Color.WHITE); t.setTextSize(16); t.setGravity(android.view.Gravity.CENTER);
+        t.setText(az ? "Oyun açılmadı. Play Store-da “Android System WebView” tətbiqini yeniləyib yenə yoxla." : "Oyun açılamadı. Play Store’da “Android System WebView” uygulamasını güncelleyip yeniden dene.");
+        android.widget.Button b = new android.widget.Button(this); b.setAllCaps(false); b.setText(az ? "Yenidən yoxla" : "Yeniden dene"); b.setOnClickListener(x -> kur(KOK));
+        k.addView(t); k.addView(b, new android.widget.LinearLayout.LayoutParams(-2, -2)); setContentView(k);
     }
 
     private WebResourceResponse dosya(String yol) {

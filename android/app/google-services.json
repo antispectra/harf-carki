@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "971539851323",
+    "project_id": "isim-zinciri-aeb8d",
+    "storage_bucket": "isim-zinciri-aeb8d.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:971539851323:android:c2beb552e981379b5a941e",
+        "android_client_info": {
+          "package_name": "io.github.harfcarki.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "971539851323-t7kekihkncofu4b443l6b77qj8jk0n8a.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC03_VWe_H_eM5uJXYoTerpWzyhUt1QC2k"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "971539851323-t7kekihkncofu4b443l6b77qj8jk0n8a.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
