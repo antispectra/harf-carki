@@ -175,6 +175,9 @@ public class MainActivity extends ComponentActivity {
                 return dosya("site" + (p.equals("/") ? "/index.html" : p));
             }
             if ("www.gstatic.com".equals(u.getHost()) && p.startsWith("/firebasejs/")) return dosya("firebase/" + u.getLastPathSegment());
+            // Yazı tipi paketten: ilk açılışta internet beklenmez, yazılar sonradan değişip ekranı oynatmaz
+            if ("fonts.googleapis.com".equals(u.getHost())) return dosya("firebase/yazi/inter.css");
+            if ("fonts.gstatic.com".equals(u.getHost()) && p.startsWith("/harf/")) return dosya("firebase/yazi/" + u.getLastPathSegment());
             return null;
         }
 
@@ -216,7 +219,7 @@ public class MainActivity extends ComponentActivity {
     private static WebResourceResponse yanit(String tur, InputStream g) {
         Map<String, String> b = new HashMap<>();
         b.put("Access-Control-Allow-Origin", "*"); b.put("Cache-Control", "no-cache");
-        return new WebResourceResponse(tur, tur.startsWith("image/") ? null : "utf-8", 200, "OK", b, g);
+        return new WebResourceResponse(tur, tur.startsWith("image/") || tur.startsWith("font/") ? null : "utf-8", 200, "OK", b, g);
     }
 
     private static String tur(String y) {
@@ -224,6 +227,8 @@ public class MainActivity extends ComponentActivity {
         if (y.endsWith(".js")) return "text/javascript";
         if (y.endsWith(".json")) return "application/json";
         if (y.endsWith(".png")) return "image/png";
+        if (y.endsWith(".css")) return "text/css";
+        if (y.endsWith(".woff2")) return "font/woff2";
         return "text/plain";
     }
 

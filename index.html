@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="tr">
 <head>
+<script>/* Tema ilk kareden önce belli olsun: açılışta açık renk parlaması olmasın */
+try { var _t = (JSON.parse(localStorage.getItem('iz-settings') || '{}') || {}).theme || 'auto'; document.documentElement.dataset.theme = _t === 'dark' || (_t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'; } catch (_) {}</script>
 <script>if (window.HCApp) document.write('<script src="yerel-durum.js"><\/script><script src="yerel.js"><\/script>');</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -496,7 +498,7 @@
   .tut-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
   .tut-top .seg{flex:1;max-width:280px}
   .tut-skip{border:none;background:none;color:var(--muted);font:inherit;font-weight:600;font-size:14px;cursor:pointer;padding:8px}
-  .tut-slide{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:14px;padding:10px 6px;overflow-y:auto}
+  .tut-slide{flex:1;display:flex;flex-direction:column;justify-content:flex-start;align-items:center;text-align:center;gap:14px;padding:max(10px, calc((100dvh - 640px) * .55)) 6px 10px;overflow-y:auto}
   .tut-ico{width:120px;height:120px;border-radius:34px;display:grid;place-items:center;font-size:58px;background:var(--card);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.08)}
   .tut-slide h2{font-size:23px;font-weight:800;letter-spacing:-.3px}
   .tut-slide p{font-size:16px;line-height:1.55;color:var(--muted);max-width:380px}
@@ -1382,8 +1384,12 @@
   .mpanel .emo{display:none;padding:0 12px} .mpanel.emo-on .emo{display:flex}
   .mpanel .composer{padding:6px 12px 12px;margin:0}
   /* Sayfa içeriği çubuğun altında kalmasın */
-  body.has-dock .s-body{padding-bottom:calc(84px + env(safe-area-inset-bottom))!important}
-  body.has-dock .home-in{padding-bottom:84px}
+  /* Satırın yeri hep ayrılı durur (girişliyken); satır gelip giderken sayfa kaymaz. Satırın hiç çıkmadığı sayfalarda yer ayrılmaz */
+  body.dock-yer .sheet:not(#msgPage):not(#chatPage):not(#authPage):not(#unamePage) .s-body{padding-bottom:calc(84px + env(safe-area-inset-bottom))!important}
+  body.dock-yer #roomPage.playing .s-body{padding-bottom:max(14px, env(safe-area-inset-bottom))!important}
+  body.dock-yer .home-in{padding-bottom:84px}
+  .mdock:not([hidden]) .mbar{animation:dockGel .18s ease-out}
+  @keyframes dockGel{from{opacity:0}}
   /* Ana sayfadaki ayarlar/zil düğmeleri her zaman üstte (animasyonlu başlık üstüne binmesin) */
   .home-set,.home-bell{z-index:6}
   /* Oyun ekranındaki boş liste kartı hiç görünmesin (yalnız duyulan yazı varken) */
@@ -1856,13 +1862,17 @@
   html.sheet-on .home::before,html.sheet-on .home::after,html.sheet-on .hero-logo::before,html.sheet-on .hero-logo .logo,
   body.playing .home::before,body.playing .home::after,body.playing .hero-logo::before{animation-play-state:paused!important}
   .sheet .s-sec{content-visibility:auto;contain-intrinsic-size:auto 220px}
+  .sheet .s-sec:nth-of-type(-n+4){content-visibility:visible}
   .nm-wrap{content-visibility:auto;contain-intrinsic-size:auto 600px}
   /* ===== Telefon: giriş ekranı tek sayfaya sığsın (kaydırma olmasın) ===== */
   .home-in > #dayBox:empty,.home-in > #annBox:empty,.home-in > #instBox:empty{display:none}
   @media (max-width: 599px){
     .home{padding:10px 16px 12px}
     .home-in{gap:10px;padding-bottom:16px;box-sizing:border-box;justify-content:center}
-    body.has-dock .home-in{padding-bottom:70px}
+    body.dock-yer .home-in{padding-bottom:70px}
+    /* Üst kısım sabit durur: bir kart açılıp kapanınca başlık ve düğmeler zıplamaz */
+    .home-in{--boy:600px;justify-content:flex-start;padding-top:max(0px, calc((100dvh - var(--boy)) / 2))}
+    body.admin .home-in{--boy:666px}
     .hero{padding-top:6px}
     .hero-logo .logo{width:62px;height:62px;border-radius:19px;margin-bottom:8px}
     .hero-logo::before{inset:-8px;border-radius:26px}
@@ -3944,7 +3954,7 @@ let ACC_LOAD = true, ACC = null; try { localStorage.removeItem('iz-acct'); ACC =
 /* Açılışta gösterilen hesap kartı: telefonda hazır HTML değil yalnız ad ve fotoğraf saklanır, kart her seferinde temiz üretilir */
 function accView(a){ const e = x => String(x || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'), ph = /^(https:\/\/[a-z0-9-]+\.googleusercontent\.com\/|data:image\/(png|jpe?g|webp|gif);base64,)/i.test(a.photo || '') ? a.photo : '', nm = String(a.name || '?');
   return `<span class="av-ed" data-phpick role="button" tabindex="0"><span class="av ">${ph ? `<img src="${e(ph)}" alt="" referrerpolicy="no-referrer">` : e(nm.charAt(0).toLocaleUpperCase('tr'))}</span><i class="cam">📷</i></span><span class="who who-big"><span class="nm-line"><b>@${e(nm)}</b></span></span>`; }
-try { if (ACC){ if (ACC.admin) document.body.classList.add('admin'); const ac = document.getElementById('acctCard'); if (ac && ACC.name) ac.innerHTML = accView(ACC); } } catch(_){}
+try { if (ACC){ if (ACC.admin) document.body.classList.add('admin'); if (ACC.name) document.body.classList.add('dock-yer'); const ac = document.getElementById('acctCard'); if (ac && ACC.name) ac.innerHTML = accView(ACC); } } catch(_){}
 async function loadRemoteNames(){
   try {
     const s = await FB.F.getDoc(FB.F.doc(FB.db, 'config', 'names'));
@@ -4039,9 +4049,10 @@ window.suggestName = async (n, l) => {
 };
 
 /* --- Duyuru (herkes görür) --- */
-let annData = null;
+let annData = null; try { annData = JSON.parse(localStorage.getItem('iz-annD') || 'null'); if (annData && annData.ms) annData.updatedAt = { toMillis:() => annData.ms }; } catch(_){ annData = null; }
+setTimeout(() => { try { if (annData) renderAnn(); } catch(_){} }, 0);
 async function loadAnn(){
-  try { const s = await FB.F.getDoc(FB.F.doc(FB.db, 'config', 'announce')); annData = s.exists() ? s.data() : null; } catch(_){ annData = null; }
+  try { const s = await FB.F.getDoc(FB.F.doc(FB.db, 'config', 'announce')); annData = s.exists() ? s.data() : null; localStorage.setItem('iz-annD', JSON.stringify(annData ? { text:annData.text, on:annData.on, ms:annData.updatedAt && annData.updatedAt.toMillis ? annData.updatedAt.toMillis() : 0 } : null)); } catch(_){}
   renderAnn();
 }
 function annKey(){ return annData && annData.updatedAt && annData.updatedAt.toMillis ? String(annData.updatedAt.toMillis()) : ''; }
@@ -4843,13 +4854,16 @@ OL.events = [];
 async function loadEvents(){
   if (!FB || !me) return;
   try { OL.events = (await FB.F.getDocs(FB.F.query(FB.F.collection(FB.db, 'events'), FB.F.orderBy('startAt', 'desc'), FB.F.limit(30)))).docs.map(d => ({ ...d.data(), id:d.id })); } catch(e){ console.warn(e); }
-  renderEvents();
+  renderEvents(); olSave();
 }
 function evState(e){ const n = Date.now(); return n < e.startAt ? 'soon' : n <= e.endAt ? 'live' : 'past'; }
 function cdTxt(ms){ const m = Math.max(0, Math.round(ms / 60e3)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), mm = m % 60; return d ? ot('cdDH', d, h) : h ? ot('cdHM', h, mm) : ot('cdM', mm); }
 function evCard(e){ const st = evState(e);
   return `<button class="ev-card k-${e.type || 'ev'} st-${st}" data-ev="${escH(e.id)}"><span class="ev-ic">${e.type === 'tour' ? '🏆' : '🎉'}</span><span class="grow"><small>${ot(e.type === 'tour' ? 'evTour' : 'evEvent')} · ${st === 'live' ? '🔴 ' + ot('evLive') : st === 'soon' ? '⏳ ' + ot('evIn', cdTxt(e.startAt - Date.now())) : ot('evDone')}</small><b>${escH(e.title)}</b>
     ${e.prize ? `<small>🎁 ${escH(e.prize)}</small>` : ''}${e.winnerName ? `<small>🥇 ${ot('evWinner')}: @${escH(e.winnerName)}</small>` : ''}</span><span class="chev">›</span></button>`; }
+/* Şampiyon ve etkinlik kutuları son bilinen hâliyle hemen çizilir; yenisi gelince sayfa zıplamaz */
+function olCache(){ if (olCache.ok) return; olCache.ok = 1; try { const c = JSON.parse(localStorage.getItem('iz-olc') || 'null'); if (!c) return; if (!OL.events || !OL.events.length) OL.events = c.ev || []; const P = perInfo(); ['w', 'm', 'lw', 'lm'].forEach((k, i) => { if (!CH[k] && c.k === P.w.key + P.m.key) CH[k] = c.ch[i]; }); } catch(_){} }
+function olSave(){ try { const P = perInfo(); localStorage.setItem('iz-olc', JSON.stringify({ k:P.w.key + P.m.key, ev:(OL.events || []).slice(0, 10), ch:[CH.w, CH.m, CH.lw, CH.lm] })); } catch(_){} }
 function renderEvents(){
   const el = $('olEvents'); if (!el) return;
   const L = OL.events.filter(e => e.endAt > Date.now() - 3 * 864e5).sort((a, b) => a.startAt - b.startAt);
@@ -5216,7 +5230,7 @@ async function topOf(key, n){ const { F, db } = FB; const s = await F.getDocs(F.
 async function loadChamps(){
   if (!FB || !me || !profile) return; const P = perInfo();
   try { [CH.w, CH.m, CH.lw, CH.lm] = await Promise.all([ensureChamp('w', P.pw), ensureChamp('m', P.pm), topOf(P.w.key, 1).then(a => a[0] || null), topOf(P.m.key, 1).then(a => a[0] || null)]); } catch(e){ console.warn('champs', e); }
-  renderChamps();
+  renderChamps(); olSave();
 }
 function renderChamps(){
   const el = $('olChamps'); if (!el) return; const P = perInfo();
@@ -6654,8 +6668,9 @@ function dockWanted(){
   return true;
 }
 function dockRender(){
-  dockBuild(); const want = dockWanted();
-  if (want !== DOCK.vis){ DOCK.vis = want; $('mDock').hidden = !want; document.body.classList.toggle('has-dock', want); if (!want) dockOpen(false); }
+  dockBuild(); const want = dockWanted(); let yer = !!(me && profile && profile.username) || !!(ACC_LOAD && ACC && ACC.name); try { if (maintOn()) yer = false; } catch(_){}
+  document.body.classList.toggle('dock-yer', yer);
+  if (want !== DOCK.vis){ DOCK.vis = want; $('mDock').hidden = !want; if (!want) dockOpen(false); }
   if (!want) return;
   const all = recentFeed(), last = all[all.length - 1], un = (me ? dmUnread() + wallUnread() : 0);
   const tag = { g:ot('offTagG'), f:ot('offTagF'), p:ot('offTagP') };
@@ -6935,8 +6950,10 @@ function afterAuth(){
 
 /* ---------- Sayfa geçişleri ve geri tuşu ---------- */
 const isOpen = id => $(id).classList.contains('open');
-function openPage(id){ $(id).classList.add('open'); $(id).setAttribute('aria-hidden','false'); armBack(); if (id === 'roomPage') setTimeout(() => roomBeat(true), 50); }
-function closePage(id){ if (id === 'roomPage') sfxStop(); $(id).classList.remove('open'); $(id).setAttribute('aria-hidden','true'); if (id === 'roomPage') setTimeout(() => roomBeat(true), 50); }
+/* Mesaj satırı sayfa değişir değişmez gelir ya da gider (bir sonraki denetimi beklemez) */
+const dockNow = () => { try { dockRender(); } catch(_){} };
+function openPage(id){ $(id).classList.add('open'); dockNow(); try { dayGone(); } catch(_){} $(id).setAttribute('aria-hidden','false'); armBack(); if (id === 'roomPage') setTimeout(() => roomBeat(true), 50); }
+function closePage(id){ if (id === 'roomPage') sfxStop(); $(id).classList.remove('open'); dockNow(); $(id).setAttribute('aria-hidden','true'); if (id === 'roomPage') setTimeout(() => roomBeat(true), 50); }
 /* ---------- Günün cümlesi: her gün farklı bir açılış (günde bir kez) ---------- */
 const DAY_LINES = {
   tr:{ days:['Pazar','Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi'],
@@ -6964,8 +6981,10 @@ function showDayCard(force){
   const nm = profile && profile.username ? ` <span style="text-transform:none">@${escH(profile.username)}</span>` : '';
   $('dayBox').innerHTML = `<div class="day-card" id="dayCard"><small>${L.days[w]} · ${L.hi(d.getHours())}${nm}</small><p>${L.lines[w]}</p><button aria-label="Kapat" id="dayX">×</button></div>`;
   const close = () => { const c = $('dayCard'); if (!c) return; c.classList.add('out'); setTimeout(() => { $('dayBox').innerHTML = ''; }, 650); };
-  $('dayX').onclick = close; clearTimeout(showDayCard.t); showDayCard.t = setTimeout(close, 12000);
+  $('dayX').onclick = close; clearTimeout(showDayCard.t); showDayCard.t = setTimeout(() => { showDayCard.bitti = 1; if (navTop()) dayGone(); }, 12000);
 }
+/* Süresi dolan gün kartı göz önünde kapanıp ekranı oynatmaz; başka bir sayfa açılınca arkada sessizce kalkar */
+function dayGone(){ if (showDayCard.bitti && $('dayCard')) setTimeout(() => { if (navTop()) $('dayBox').innerHTML = ''; }, 400); }
 try { showDayCard(); } catch(e){ setTimeout(() => { try { showDayCard(); } catch(_){} }, 0); }   // hemen göster: sonradan belirip sayfayı kaydırmasın
 /* Arayüz dili değişince açık/çizilmiş her şeyi yeni dilde yeniden çiz */
 function relang(){
@@ -7079,7 +7098,7 @@ function openAuth(){
   if (!FB){ toast(navigator.onLine ? t('working') : t('netErr')); return; }
   $('aMsg').textContent = ''; openPage('authPage');
 }
-function openOnline(){ if (maintBlock()) return; openPage('onlinePage'); renderAcct(); setTimeout(() => { countOnline(); loadAllRooms(); loadChamps(); loadEvents(); }, 0); if (!OL.subs.length) startLobby(); renderLobby(); if (FB) pushInit();
+function openOnline(){ if (maintBlock()) return; try { olCache(); renderEvents(); renderChamps(); } catch(_){} openPage('onlinePage'); renderAcct(); setTimeout(() => { countOnline(); loadAllRooms(); loadChamps(); loadEvents(); }, 0); if (!OL.subs.length) startLobby(); renderLobby(); if (FB) pushInit();
   if (linkRoom){ const c = linkRoom, lp = linkPin; linkRoom = null; linkPin = null; joinRoom(c, null, lp); } }
 $('goLocal').onclick = () => { hideHome(); armBack(); if (!current || roundOver) openPlayers(true); };
 $('goOnline').onclick = () => {
