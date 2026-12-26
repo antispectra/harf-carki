@@ -26,6 +26,9 @@ jobs:
           KS_FILE: '${{ runner.temp }}/hc.jks'
           KS_PASS: '${{ secrets.HC_KS_PASS }}'
         run: gradle --no-daemon bundlePlayRelease
+      - name: Anahtar dosyasını sil
+        if: always()
+        run: rm -f "$RUNNER_TEMP/hc.jks"
       - uses: actions/upload-artifact@v4
         with:
           name: HarfCarki-play

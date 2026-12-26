@@ -51,7 +51,11 @@ export default {
 const json = (o, s, h) => new Response(JSON.stringify(o), { status: s, headers: { ...h, 'content-type': 'application/json' } });
 
 // ---------- ana iş ----------
-const RL = new Map();
+const RL = new Map(), SENT = new Map(), REP = new Map();
+// Bellek şişmesin: süresi geçen kayıtları at
+const trim = (m, old) => { if (m.size > 5000) for (const [k, v] of m) if (old(v)) m.delete(k); };
+// Bildirimde görünen ad gönderenin yazdığı kayıttan değil, gerçek profilinden okunur
+const nameOf = async (env, uid) => { const u = await fsGet(env, 'users/' + uid); return String((u && u.username) || '?').slice(0, 24); };
 async function handle(req, env) {
   if (!env.SA_JSON) throw new Error('SA_JSON eksik');
   const auth = req.headers.get('Authorization') || '';
@@ -60,28 +64,32 @@ async function handle(req, env) {
   const hits = (RL.get(uid) || []).filter(t => t > now - 60e3); hits.push(now); RL.set(uid, hits);
   if (hits.length > 40) throw new Error('çok fazla istek');
 
+  trim(RL, v => !v.some(t => t > now - 60e3)); trim(SENT, v => v < now - 10 * 60e3); trim(REP, v => v < now - 10 * 60e3);
+
   const { kind, path } = await req.json();
   if (typeof path !== 'string' || !/^[A-Za-z0-9_\-\/]{3,200}$/.test(path)) throw new Error('geçersiz yol');
-  const fresh = d => Math.abs(now - Number(d.at || 0)) < 3 * 60e3;
+  const fresh = d => { const a = Number(d.at || 0); if (!(a > now - 3 * 60e3 && a < now + 60e3)) return false;
+    const k = path + '@' + a; if (SENT.has(k)) return false; SENT.set(k, now); return true; };   // aynı kayıt bir kez bildirilir
   let to, msg, skipBlock = false, targets = null;
 
   if (kind === 'invite' && /^invites\/[A-Za-z0-9_]+$/.test(path)) {
     const d = await fsGet(env, path); if (!d || d.from !== uid || !fresh(d)) throw new Error('davet yok');
-    to = d.to;
-    msg = L => ({ title: L.inv(d.fromName), body: L.invB(d.room), type: 'invite', tag: 'inv-' + d.room, url: './?oda=' + d.room, a1: L.join, a2: L.no });
+    if (!/^[A-Za-z0-9]{3,12}$/.test(String(d.room || ''))) throw new Error('oda geçersiz');
+    const nm = await nameOf(env, uid); to = d.to;
+    msg = L => ({ title: L.inv(nm), body: L.invB(d.room), type: 'invite', tag: 'inv-' + d.room, url: './?oda=' + d.room, a1: L.join, a2: L.no });
   } else if (kind === 'friend' && /^friendReqs\/[A-Za-z0-9]+_[A-Za-z0-9]+$/.test(path)) {
     const d = await fsGet(env, path); if (!d || d.from !== uid || !fresh(d)) throw new Error('istek yok');
-    to = d.to;
-    msg = L => ({ title: L.fr(d.fromName), body: L.frB, type: 'friend', tag: 'fr-' + uid, url: './?arkadas=1' });
+    const nm = await nameOf(env, uid); to = d.to;
+    msg = L => ({ title: L.fr(nm), body: L.frB, type: 'friend', tag: 'fr-' + uid, url: './?arkadas=1' });
   } else if (kind === 'accept' && /^users\/[A-Za-z0-9]+\/friends\/[A-Za-z0-9]+$/.test(path)) {
     const [, owner, , who] = path.split('/'); if (who !== uid) throw new Error('yetki yok');
     const d = await fsGet(env, path); if (!d || !fresh(d)) throw new Error('kayıt yok');
-    to = owner;
-    msg = L => ({ title: L.acc(d.name), body: L.accB, type: 'friend', tag: 'acc-' + uid, url: './?arkadas=1' });
+    const nm = await nameOf(env, uid); to = owner;
+    msg = L => ({ title: L.acc(nm), body: L.accB, type: 'friend', tag: 'acc-' + uid, url: './?arkadas=1' });
   } else if (kind === 'dm' && /^dms\/[A-Za-z0-9]+_[A-Za-z0-9]+\/msgs\/[A-Za-z0-9]+$/.test(path)) {
     const pid = path.split('/')[1], mem = pid.split('_'); if (!mem.includes(uid)) throw new Error('yetki yok');
     const d = await fsGet(env, path); if (!d || d.from !== uid || !fresh(d)) throw new Error('mesaj yok');
-    const c = await fsGet(env, 'dms/' + pid); const nm = (c && c.names && c.names[uid]) || '';
+    const nm = await nameOf(env, uid);
     to = mem[0] === uid ? mem[1] : mem[0];
     msg = L => ({ title: L.dm(nm), body: String(d.text || '').slice(0, 140), type: 'dm', tag: 'dm-' + pid, url: './?dm=' + uid });
   } else if (kind === 'reply' && /^feedback\/[A-Za-z0-9]+$/.test(path)) {
@@ -93,6 +101,8 @@ async function handle(req, env) {
     to = uid; skipBlock = true;
     msg = L => ({ title: L.test, body: L.testB, type: 'test', tag: 'test', url: './' });
   } else if (kind === 'report' && path === 'users/' + uid) {
+    if ((REP.get(uid) || 0) > now - 10 * 60e3) return { ok: true, sent: 0 };   // kişi başına 10 dakikada bir
+    REP.set(uid, now);
     const me = await fsGet(env, 'users/' + uid);
     targets = (await fsList(env, 'admins')).map(x => x.id); skipBlock = true;
     msg = L => ({ title: L.report((me && me.username) || '?'), body: L.reportB, type: 'report', tag: 'report', url: './?panel=1' });

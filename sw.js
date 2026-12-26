@@ -3,7 +3,9 @@ const BADGE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAYAAADimHc
 // İsim Zinciri: önce internetten yeni sürümü al, internet yoksa kayıtlı sürümü aç
 const C = 'isim-zinciri-v227', WPC = 'iz-duvar-v1';
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(['./', './index.html', './manifest.json', './logo2-192.png', './logo2-512.png', './logo2-maskable.png', './logo2-apple.png'].map(u => new Request(u, { cache:'reload' }))))); });
-self.addEventListener('activate', e => e.waitUntil(self.clients.claim().then(() => slog('🔄 bildirim kodu ' + C + ' etkin'))));
+// Eski sürümlerin kayıtlı dosyaları silinir
+const dropOld = () => caches.keys().then(ks => Promise.all(ks.filter(k => /^isim-zinciri-v\d+$/.test(k) && k !== C).map(k => caches.delete(k)))).catch(() => {});
+self.addEventListener('activate', e => e.waitUntil(dropOld().then(() => self.clients.claim()).then(() => slog('🔄 bildirim kodu ' + C + ' etkin'))));
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const u = new URL(e.request.url);
@@ -31,7 +33,8 @@ async function appFetch(req, u){
   if (u.searchParams.has('updchk')) return fetch(u.href, { cache:'no-store', credentials:'same-origin' });
   const cfg = await updCfg(), net = cfg.auto && (cfg.net === 'all' || onWifi()), app = await caches.open(APPC), k = keyOf(req, u);
   if (!net){ const hit = await app.match(k, { ignoreSearch:true }); if (hit) return hit; }
-  try { const r = await fetch(u.href, { cache:'no-cache', credentials:'same-origin' }); if (r.ok){ const c1 = r.clone(), c2 = r.clone(); app.put(k, c1); caches.open(C).then(c => c.put(req, c2)); } return r; }
+  try { const r = await fetch(u.href, { cache:'no-cache', credentials:'same-origin' }); if (r.ok){ const c1 = r.clone(), c2 = r.clone(); app.put(k, c1); caches.open(C).then(c => c.put(req, c2)); return r; }
+    return (await app.match(k, { ignoreSearch:true })) || r; }   // sunucu hata verirse telefondaki sağlam kopya açılır
   catch(_){ return (await app.match(k, { ignoreSearch:true })) || (await caches.match(req)) || caches.match('./index.html'); }
 }
 async function updApply(){ const app = await caches.open(APPC);

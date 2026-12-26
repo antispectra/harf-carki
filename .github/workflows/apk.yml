@@ -29,6 +29,9 @@ jobs:
           KS_PASS: '${{ secrets.HC_KS_PASS }}'
           VCODE: '${{ github.run_number }}'
         run: gradle --no-daemon assembleTelefonRelease
+      - name: Anahtar dosyasını sil
+        if: always()
+        run: rm -f "$RUNNER_TEMP/hc.jks"
       - run: cp android/app/build/outputs/apk/telefon/release/app-telefon-release.apk HarfCarki.apk
       - uses: softprops/action-gh-release@v2
         with:
