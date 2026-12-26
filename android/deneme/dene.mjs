@@ -20,7 +20,10 @@ adb('logcat -c'); adb(`shell am start -n ${H}/.PermActivity`); await w(5000); fo
 adb(`shell am start -n ${H}/.MainActivity`); const u = await baglan(); await w(6000); foto('2-oyun');
 bak('Oyun uygulamanın içinde açılıyor', /MainActivity/.test(ust() || ''), ust() + ' ' + u);
 bak('Köprü ve paket', await S(() => !!window.YEREL && document.title === 'Harf Çarkı'), await S(() => JSON.stringify(YEREL.durum)));
-bak('Firebase paketten yüklendi', await S(() => fbReady && !!FB && !!FB.M), await S(() => 'hazır ' + fbReady));
+{ const t0 = Date.now(); let ok = false; while (!ok && Date.now() - t0 < 45000){ ok = await S(() => fbReady && !!FB && !!FB.M) === true; if (!ok) await w(500); }
+  bak('Hesap bağlantısı hazır', ok, ((Date.now() - t0) / 1000 + 6).toFixed(1) + ' sn');
+  console.log('  ağ:', await S(async () => { const o = []; for (const u of ['https://identitytoolkit.googleapis.com/', 'https://firestore.googleapis.com/', 'https://www.gstatic.com/generate_204']){ const t = performance.now(); try { await fetch(u, { mode:'no-cors' }); o.push(new URL(u).hostname + ' ' + Math.round(performance.now() - t) + 'ms'); } catch (e){ o.push(new URL(u).hostname + ' ' + e.message); } } return o.join(', '); }));
+  console.log('  isim listesi:', await S(async () => { try { const d = await FB.F.getDoc(FB.F.doc(FB.db, 'config', 'names')); return 'geldi ' + d.exists(); } catch (e){ return e.code || e.message; } })); }
 bak('Sözlük', await S(() => NAMESET.tr.size > 1000), await S(() => NAMESET.tr.size + ' isim'));
 bak('Servis çalışanı yok', await S(() => navigator.serviceWorker.controller === null));
 console.log('  sürüm yazısı:', await S(() => document.getElementById('appVer').textContent), '| ekran', await S(() => innerWidth + 'x' + innerHeight), '| motor', await S(() => (navigator.userAgent.match(/Chrome\/[\d.]+/) || [])[0]));
@@ -36,6 +39,7 @@ bak('Mikrofon', await S(async () => { const s = await navigator.mediaDevices.get
 bak('Ekran açık kalıyor', await S(async () => { await keepAwake(true); return !!wakeLock; }) === true && /KEEP_SCREEN_ON/.test(adb('shell dumpsys window windows')));
 await S(() => { updCheck(); }); await w(6000); console.log('  güncelleme:', await S(() => document.getElementById('updMsg').textContent + ' [' + UPD.st + ']'));
 await S(() => { navigator.share({ text:'deneme', files:[new File(['x'], 'a.png', { type:'image/png' })] }); }); await w(2500); foto('5-paylas'); bak('Paylaşma penceresi', !/harfcarki.*MainActivity/.test(ust() || ''), ust()); adb('shell input keyevent 4'); await w(1000);
+console.log('  Google hata kodu:', await S(() => Promise.race([YEREL.cagir('google').then(() => 'kimlik geldi', e => e.name + ' / ' + e.code + ' / ' + e.message), new Promise(r => setTimeout(() => r('pencere açık bekliyor'), 7000))]))); console.log('  ekrandaki:', ust()); foto('6-google-pencere'); adb('shell input keyevent 4'); await w(800);
 await S(() => { document.getElementById('gSign') && (document.getElementById('aCons').checked = true, document.getElementById('gSign').onclick()); }); await w(5000); foto('6-google'); console.log('  Google giriş ekranı:', ust(), '|', await S(() => document.getElementById('aMsg').textContent));
 adb('shell input keyevent 4'); await w(800); adb('shell svc wifi disable'); adb('shell svc data disable'); adb(`shell am force-stop ${H}`); await w(1000); adb(`shell am start -n ${H}/.MainActivity`); await baglan(); await w(5000);
 bak('İnternetsiz açılıyor', await S(() => document.title === 'Harf Çarkı' && NAMESET.tr.size > 1000)); foto('7-internetsiz');
