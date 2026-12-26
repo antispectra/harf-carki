@@ -36,6 +36,7 @@ jobs:
           adb install android/app/build/outputs/apk/telefon/debug/app-telefon-debug.apk
           for p in POST_NOTIFICATIONS RECORD_AUDIO; do adb shell pm grant io.github.harfcarki.app android.permission.$p; done
           node android/deneme/dene.mjs || s=1
+          adb shell svc wifi enable; adb shell svc data enable; sleep 8; bash android/deneme/yayin.sh
           python3 -m pip -q install pillow > /dev/null 2>&1 || true
           for f in cikti/*.png; do python3 -c "import sys,io,base64;from PIL import Image;i=Image.open(sys.argv[1]).convert('RGB');i.thumbnail((360,800));b=io.BytesIO();i.save(b,'JPEG',quality=55);print('RESIM',sys.argv[1],base64.b64encode(b.getvalue()).decode())" "$f"; done
           exit ${s:-0}

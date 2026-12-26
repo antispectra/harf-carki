@@ -71,7 +71,10 @@ public class PermActivity extends Activity {
     }
 
     private boolean can(Intent i) {
-        try { return i != null && i.resolveActivity(getPackageManager()) != null; } catch (Exception e) { return false; }
+        try { if (i == null) return false;
+            // Ekranı adıyla verilen istek her zaman "var" görünür; telefonda gerçekten olup olmadığına bakılır
+            if (i.getComponent() != null) { getPackageManager().getActivityInfo(i.getComponent(), 0); return true; }
+            return i.resolveActivity(getPackageManager()) != null; } catch (Exception e) { return false; }
     }
 
     private Intent comp(String pkg, String cls) {
