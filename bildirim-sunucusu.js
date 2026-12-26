@@ -142,7 +142,7 @@ async function sendTo(env, uid, msg) {
     const r = await fetch(`https://fcm.googleapis.com/v1/projects/${PID}/messages:send`, {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + await gToken(env), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: { token: tk.id, data, webpush: { headers: { Urgency: 'high', TTL: '86400' } } } })
+      body: JSON.stringify({ message: { token: tk.id, data, webpush: { headers: { Urgency: 'high', TTL: '86400' } }, android: { priority: 'HIGH', ttl: '86400s' } } })
     });
     if (r.ok) n++;
     else if (r.status === 429 || r.status >= 500) busy = true;

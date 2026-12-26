@@ -1,6 +1,6 @@
 # Harf Çarkı — proje notları
 
-Son harften isim zinciri oyunu. PWA (tek dosya `index.html`) + Android kabuğu (TWA, `android/`).
+Son harften isim zinciri oyunu. PWA (tek dosya `index.html`) + yerel Android uygulaması (`android/`).
 
 ## Kişi ve çalışma şekli
 - Sahibi Kamil. Kod bilmiyor, tasarım gözü iyi. Her zaman **Türkçe, sade ve kısa** anlat.
@@ -14,11 +14,15 @@ Son harften isim zinciri oyunu. PWA (tek dosya `index.html`) + Android kabuğu (
 - Bildirim sunucusu: Cloudflare Worker `harfcarki-bildirim`. Gizli anahtarlar (SA_JSON) asla koda yazılmaz.
 
 ## Android (APK)
-- `android/` → androidbrowserhelper ile TWA. Açılışta `PermActivity` izin ekranı (bildirim, pil kısıtlaması, otomatik başlatma, Xiaomi arka planda açılma) → sonra oyunu açar.
-- `.github/workflows/apk.yml` APK'yı derler ve `android` etiketli sürüme `HarfCarki.apk` olarak koyar.
-- İmza anahtarı depoda **yok**; GitHub Secrets → `HC_KEYSTORE` (base64 jks). Şifresi GitHub Secrets → `HC_KS_PASS`; koda yazılmaz. Paket adı `io.github.harfcarki.app`, SHA256 parmak izi `.well-known/assetlinks.json` içinde.
+- `android/` yerel uygulamadır (2.x): oyun dosyaları derlemede APK'nın içine kopyalanır, `MainActivity` içindeki WebView açar. Chrome/TWA kullanılmaz. Adres yine `https://harfcarki.github.io/` görünür ama dosyalar paketten gelir (Firebase izinli alan adı ve CORS bu yüzden değişmez).
+- Köprü: `android/firebase/yerel.js` (paylaşma, bildirim, ekranı açık tutma). Oyunda `window.YEREL` varsa uygulamadayız. `firebase-auth.js` ve `firebase-messaging.js` ince sarmalayıcılardır; Google girişi ve bildirim kaydı Android'den gelir.
+- `android/app/google-services.json` Firebase konsolundan iner (gizli değil). Yoksa derlenir ama Google girişi ve bildirim çalışmaz.
+- Geri tuşu: `uygulamaGeri()` (index.html). Bildirimden cevap: `Oturum.java`. Güncelleme: `Guncelle.java`, sürüm sayfasındaki `surum.json`; Play sürümünde yoktur.
+- Oyundaki değişiklik uygulamaya ancak yeni APK ile gider; site ve APK aynı sürümde tutulur.
+- `.github/workflows/apk.yml` yalnız elle çalışır (Kamil "başlat" deyince); `android` etiketli sürüme `HarfCarki.apk` ve `surum.json` koyar.
+- İmza anahtarı depoda **yok**; GitHub Secrets → `HC_KEYSTORE` (base64 jks). Şifresi `HC_KS_PASS`; koda yazılmaz. Paket adı `io.github.harfcarki.app`, SHA256 parmak izi `.well-known/assetlinks.json` içinde.
 - `indir.html`: davet linki buraya gelir. Android → APK indir düğmesi; iPhone/bilgisayar → doğrudan oyun.
-- Google Play'e Antispectra geliştirici hesabıyla çıkılacak (Play için AAB gerekir; ileride eklenecek).
+- Google Play'e Antispectra geliştirici hesabıyla çıkılacak (`play.yml` AAB üretir).
 
 ## Son sürüm: v226
 - Ayarlar → Güncellemeler: otomatik güncelleme anahtarı, Yalnız Wi-Fi / Wi-Fi + mobil veri, "Güncellemeleri denetle" → "İndir ve kur" (sw.js `iz-app` önbelleği, `iz-meta/__upd` ayarı).

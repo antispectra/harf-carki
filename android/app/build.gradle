@@ -1,4 +1,14 @@
 plugins { id 'com.android.application' }
+// Firebase konsolundan inen dosya (gizli değildir). Yoksa uygulama derlenir ama Google girişi ve bildirim çalışmaz.
+def fb = file('google-services.json').exists()
+if (fb) apply plugin: 'com.google.gms.google-services'
+
+// Oyunun dosyaları depo kökündedir; tek kaynak odur, uygulamaya derlemede kopyalanır
+def oyun = tasks.register('oyunDosyalari', Sync) {
+    into layout.buildDirectory.dir('oyun')
+    from(rootDir.parentFile) { include 'index.html', 'kategori.js', 'gizlilik.html', 'kosullar.html', 'manifest.json', 'sozluk-*.txt', '*.png'; into 'site' }
+    from("$rootDir/firebase") { into 'firebase' }
+}
 android {
     namespace 'io.github.harfcarki.app'
     compileSdk 36
@@ -7,7 +17,8 @@ android {
         minSdk 24
         targetSdk 36
         versionCode (System.getenv('VCODE') ? System.getenv('VCODE').toInteger() : 1)
-        versionName '1.0.' + (System.getenv('VCODE') ?: '1')
+        versionName '2.0.' + (System.getenv('VCODE') ?: '1')
+        buildConfigField 'boolean', 'PUSH', "$fb"
     }
     signingConfigs {
         rel {
@@ -18,14 +29,29 @@ android {
         }
     }
     buildFeatures { buildConfig true }
-    // telefon: elden kurulan APK. play: Google Play dosyası (AAB); pil izni yoktur, telefonun kendi listesi açılır.
+    // telefon: elden kurulan APK. play: Google Play dosyası (AAB); pil izni ve uygulama içi güncelleme yoktur.
     flavorDimensions 'dagitim'
     productFlavors {
         telefon { dimension 'dagitim'; buildConfigField 'boolean', 'PLAY', 'false' }
         play { dimension 'dagitim'; buildConfigField 'boolean', 'PLAY', 'true' }
     }
-    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.rel } }
+    buildTypes { release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'); signingConfig signingConfigs.rel } }
     lint { checkReleaseBuilds false; abortOnError false }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    androidResources { ignoreAssetsPattern '!.git' }
 }
-dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0' }
+androidComponents { onVariants(selector().all()) { v -> v.sources.assets.addGeneratedSourceDirectory(tasks.register("oyunAsset${v.name.capitalize()}", OyunAsset) { it.kaynak.set(layout.dir(oyun.map { it.destinationDir })) }, { it.hedef }) } }
+abstract class OyunAsset extends DefaultTask {
+    @InputDirectory abstract DirectoryProperty getKaynak()
+    @OutputDirectory abstract DirectoryProperty getHedef()
+    @Inject abstract FileSystemOperations getFs()
+    @TaskAction void kopyala() { fs.sync { from kaynak; into hedef } }
+}
+dependencies {
+    implementation 'androidx.activity:activity:1.10.1'
+    implementation 'androidx.webkit:webkit:1.14.0'
+    implementation 'androidx.credentials:credentials:1.5.0'
+    implementation 'androidx.credentials:credentials-play-services-auth:1.5.0'
+    implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
+    implementation 'com.google.firebase:firebase-messaging:24.1.2'
+}

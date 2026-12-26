@@ -269,9 +269,7 @@ public class PermActivity extends Activity {
     }
 
     private void openGame() {
-        Intent i = new Intent(this, com.google.androidbrowserhelper.trusted.LauncherActivity.class);
-        i.setData(Uri.parse("https://harfcarki.github.io/?app=android"));
-        startActivity(i);
+        startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP));
         finish();
     }
 }

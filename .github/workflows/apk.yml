@@ -1,9 +1,6 @@
 name: Android APK
-# android/ klasörü değişince (ya da elle "Run workflow" denince) APK'yı derler ve "android" sürüm sayfasına koyar. (ilk derleme)
+# Yalnız elle "Run workflow" ile çalışır (Kamil "başlat" deyince). APK'yı ve sürüm bilgisini "android" sürüm sayfasına koyar.
 on:
-  push:
-    branches: [main]
-    paths: ['android/**', '.github/workflows/apk.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -38,5 +35,10 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           gh release view android >/dev/null 2>&1 || gh release create android --title "Harf Çarkı Android" --notes "Android için Harf Çarkı uygulaması. HarfCarki.apk dosyasını indirip kurun."
+          OYUN=$(grep -oE "APP_V = '[0-9]+'" index.html | grep -oE '[0-9]+')
+          printf '{"kod":%s,"ad":"2.0.%s","oyun":"%s","boyut":%s,"ozet":"%s"}' "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_NUMBER" "$OYUN" "$(stat -c %s HarfCarki.apk)" "$(sha256sum HarfCarki.apk | cut -d' ' -f1)" > surum.json
+          cat surum.json; python3 -m json.tool surum.json > /dev/null
+          # Önce uygulama, sonra sürüm bilgisi: telefon yarım yüklenmiş dosyayı görmesin
           gh release upload android HarfCarki.apk --clobber
+          gh release upload android surum.json --clobber
           gh release edit android --latest
