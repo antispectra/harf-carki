@@ -14,7 +14,7 @@ self.addEventListener('fetch', e => {
   }
   if (u.origin !== location.origin) return;
   // Tarayıcının 10 dakikalık önbelleğini atla: her açılışta sunucudaki en yeni sürüm gelsin (değişmediyse sunucu hızlıca "aynı" der)
-  const isApp = e.request.mode === 'navigate' || /\/(index\.html)?$|\.(js|json)$/.test(u.pathname);
+  const isApp = /\/(index\.html)?$|\.(js|json)$/.test(u.pathname);
   if (isApp && !/\/sw\.js$/.test(u.pathname)){ e.respondWith(appFetch(e.request, u)); return; }
   e.respondWith(fetch(e.request).then(r => { const copy = r.clone(); caches.open(C).then(c => c.put(e.request, copy)); return r; })
     .catch(() => caches.match(e.request).then(r => r || caches.match('./index.html'))));
@@ -25,7 +25,8 @@ self.addEventListener('fetch', e => {
 const APPC = 'iz-app', CORE = ['./', './index.html', './manifest.json'];
 async function updCfg(){ try { const c = await caches.open('iz-meta'), r = await c.match('./__upd'); if (r) return Object.assign({ auto:true, net:'all' }, await r.json()); } catch(_){} return { auto:true, net:'all' }; }
 function onWifi(){ const t = self.navigator && self.navigator.connection && self.navigator.connection.type; return !t || t === 'wifi' || t === 'ethernet' || t === 'unknown' || t === 'none'; }
-const keyOf = (req, u) => (req.mode === 'navigate' || /\/$/.test(u.pathname)) ? './index.html' : req;
+// Yalnız oyunun kendisi './index.html' adıyla saklanır; indir.html ve gizlilik.html oyunun yerine geçmesin
+const keyOf = (req, u) => /\/(index\.html)?$/.test(u.pathname) ? './index.html' : req;
 async function appFetch(req, u){
   if (u.searchParams.has('updchk')) return fetch(u.href, { cache:'no-store', credentials:'same-origin' });
   const cfg = await updCfg(), net = cfg.auto && (cfg.net === 'all' || onWifi()), app = await caches.open(APPC), k = keyOf(req, u);
