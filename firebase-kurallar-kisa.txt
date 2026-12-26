@@ -1,0 +1,187 @@
+// Harf Çarkı v227 kuralları (kısa hâli; okunur hâli depoda firebase-kurallar.txt)
+rules_version='2';service cloud.firestore{
+match /databases/{x}/documents{
+function I(){return request.auth!=null;}
+function M(){return request.auth.uid;}
+function A(){return I()&&exists(/databases/$(x)/documents/admins/$(M()));}
+function T(){return request.time.toMillis();}
+function N(){return request.resource.data;}
+function O(){return resource.data;}
+function U(u){return get(/databases/$(x)/documents/users/$(u)).data;}
+function J(d,k){return d.get(k,null)==null||d[k]<=request.time;}
+function D(){return I()&&J(U(M()),'bannedUntil');}
+function V(){return D()&&J(U(M()),'mutedUntil');}
+function G(a,b){return exists(/databases/$(x)/documents/users/$(a)/friends/$(b));}
+function B(o){return exists(/databases/$(x)/documents/users/$(o)/blocked/$(M()));}
+function Y(n){return n==U(M()).username;}
+function K(t){return t is number&&t>0&&t<T()+3600000;}
+function S(s,n){return s is string&&s.size()<=n;}
+function F(p){return p is string&&((p.size()>30&&p.size()<200000&&p[0:11]=='data:image/'&&!p[0:30].matches('.*[<>"].*'))||R(p));}
+function R(p){return p.size()<700&&(p==''||p=='none'||p.matches('^av:[A-Za-z0-9]+:[a-z0-9]+$')||p.matches('^https://[a-z0-9-]+[.]googleusercontent[.]com/[^<>"]*$'));}
+function C(){return N().diff(O()).affectedKeys();}
+function Q(k){return N().get(k,{}).diff(O().get(k,{})).affectedKeys();}
+match /admins/{u}{
+allow get:if I()&&(M()==u||A());
+allow list:if A();
+allow write:if false;}
+match /modlog/{id}{
+allow read:if A();
+allow create:if A()&&N().by==M();
+allow update,delete:if false;}
+match /config/{id}{
+allow get:if id in['names','announce','app']||I();
+allow list,write:if A();}
+match /announcements/{id}{
+allow read:if I();
+allow write:if A();}
+match /events/{id}{
+allow read:if I();
+allow write:if A();}
+function H(s){return s.replace('I','ı').replace('İ','i').lower();}
+function nameOk(n,k){return n is string&&n.size()>=3&&n.size()<=20&&k is string&&H(n)==k&&(k.matches('^[\\p{Latin}\\p{N}_. ]+$')||!k.matches('.*\\p{Latin}.*'))&&!k.matches('.*(harf[ ._]?[cç]ark|adm[iı1]n|y[oö]net[iı]c[iı]|y[oö]net[iı]m|destek|resm[iı]|official|moderat).*');}
+function Z(u){return H(N().username)==N().unameLower&&getAfter(/databases/$(x)/documents/usernames/$(N().unameLower)).data.uid==u;}
+match /users/{u}{
+allow read:if I();
+allow create:if I()&&M()==u&&N().keys().hasOnly(['username','unameLower','photo','createdAt','updatedAt'])&&N().createdAt==request.time&&F(N().photo)&&Z(u)&&(A()||nameOk(N().username,N().unameLower));
+allow update:if A()||(I()&&M()==u&&C().hasOnly(['username','unameLower','photo','updatedAt','lastSeen','inRoom','inRoomAt','invFriendsOnly','stats','gAt'])&&(!C().hasAny(['username','unameLower'])||(D()&&Z(u)&&nameOk(N().username,N().unameLower)))&&(!('photo' in C())||F(N().photo))&&(!('lastSeen' in C())||K(N().lastSeen))&&(!('inRoom' in C())||S(N().inRoom,12))&&(!('invFriendsOnly' in C())||N().invFriendsOnly is bool)&&(!('gAt' in C())||N().gAt==request.time)&&(!('stats' in C())||statOk(N().stats,O().get('stats',{}))));
+allow delete:if A()||(M()==u&&J(O(),'bannedUntil'));
+function up(n,o,k,max){return n.get(k,0)is number&&n.get(k,0)>=o.get(k,0)&&n.get(k,0)<=o.get(k,0)+max;}
+function statOk(n,o){return n.keys().hasOnly(['pts','wins','games','onGames','offGames','teamGames','rounds','playMs','lastPlay'])&&up(n,o,'pts',1000)&&up(n,o,'wins',1)&&up(n,o,'games',5)&&up(n,o,'rounds',200)&&up(n,o,'playMs',10800000);}
+match /friends/{f}{
+allow read:if I()&&(M()==u||A());
+allow create,update:if D()&&(M()==u||M()==f)&&u!=f&&exists(/databases/$(x)/documents/friendReqs/$((M()==u?f:u)+'_'+M()))&&N().keys().hasOnly(['name','photo','at'])&&S(N().name,30)&&F(N().photo)&&K(N().at)&&(M()==u||Y(N().name));
+allow delete:if I()&&(M()==u||M()==f);}
+match /blocked/{b}{
+allow read,delete:if I()&&M()==u;
+allow create,update:if I()&&M()==u&&b!=u&&S(N().name,30);}
+match /tokens/{t}{
+allow read,delete:if I()&&M()==u;
+allow create,update:if I()&&M()==u&&N().keys().hasOnly(['at','lang','ua'])&&S(N().lang,8)&&S(N().get('ua',''),200);}
+match /inbox/{i}{
+allow read:if I()&&(M()==u||A());
+allow create:if A();
+allow delete:if I()&&(M()==u||A());
+allow update:if I()&&M()==u&&C().hasOnly(['read'])&&N().read==true;}
+match /wall/{w}{
+allow read:if I()&&(M()==u||O().from==M());
+allow create:if V()&&N().from==M()&&(M()==u||(G(u,M())&&!B(u)))&&N().keys().hasOnly(['from','fromName','fromPhoto','text','at'])&&Y(N().fromName)&&F(N().fromPhoto)&&S(N().text,500)&&K(N().at);
+allow update:if false;
+allow delete:if I()&&(M()==u||O().from==M()||A());}}
+match /usernames/{k}{
+allow read:if I();
+allow create:if I()&&N().keys().hasOnly(['uid'])&&(A()||(N().uid==M()&&getAfter(/databases/$(x)/documents/users/$(M())).data.unameLower==k));
+allow update:if false;
+allow delete:if A()||(I()&&O().uid==M()&&J(U(M()),'bannedUntil'));}
+match /avatars/{u}{
+allow read:if I();
+allow create,update:if D()&&M()==u&&N().keys().hasOnly(['p','at'])&&S(N().p,900000)&&N().p[0:11]=='data:image/';
+allow delete:if I()&&(M()==u||A());}
+match /friendReqs/{id}{
+allow read:if I()&&(resource==null||O().from==M()||O().to==M());
+allow create,update:if D()&&N().from==M()&&N().to!=M()&&id==M()+'_'+N().to&&N().keys().hasOnly(['from','to','fromName','fromPhoto','toName','at'])&&Y(N().fromName)&&F(N().fromPhoto)&&S(N().toName,30)&&K(N().at)&&exists(/databases/$(x)/documents/users/$(N().to))&&!B(N().to);
+allow delete:if I()&&(resource==null||O().from==M()||O().to==M());}
+match /invites/{id}{
+allow read:if I()&&(resource==null||O().from==M()||O().to==M());
+allow create,update:if D()&&N().from==M()&&N().to!=M()&&id==N().room+'_'+N().to&&N().keys().hasOnly(['room','title','from','fromName','fromPhoto','to','at','lobby'])&&Y(N().fromName)&&F(N().fromPhoto)&&S(N().title,24)&&K(N().at)&&M()in get(/databases/$(x)/documents/rooms/$(N().room)).data.players&&!B(N().to)&&(G(N().to,M())||U(N().to).get('invFriendsOnly',false)!=true);
+allow delete:if I()&&(resource==null||O().from==M()||O().to==M());}
+match /dms/{pid}{
+function P(){return pid.split('_');}
+function mine(){return I()&&M()in P();}
+function E(){return P()[0]==M()?P()[1]:P()[0];}
+function canTalk(){return V()&&G(E(),M())&&!B(E());}
+allow get:if mine();
+allow list:if I()&&M()in O().members;
+allow create,update:if mine()&&P().size()==2&&N().members==P()&&P()[0]<P()[1]&&N().keys().hasOnly(['members','names','photos','last','read','dlv','act'])&&dd('read').hasOnly([M()])&&dd('dlv').hasOnly([M()])&&dd('act').hasOnly([M()])&&(!(M()in N().get('read',{}))||okRead(N().read[M()]))&&(!(M()in N().get('dlv',{}))||okRead(N().dlv[M()]))&&dd('names').hasOnly(P())&&dd('photos').hasOnly(P())&&(!(M()in dd('names'))||!(M()in N().names)||Y(N().names[M()]))&&(!(E()in dd('names'))||(E()in N().names&&N().names[E()]==U(E()).username))&&(!(M()in dd('photos'))||!(M()in N().photos)||F(N().photos[M()]))&&(!(E()in dd('photos'))||(E()in N().photos&&F(N().photos[E()])))&&(N().get('last',null)==prev().get('last',null)||lastOk());
+function prev(){return resource==null?{}:resource.data;}
+function dd(k){return N().get(k,{}).diff(prev().get(k,{})).affectedKeys();}
+function okRead(t){return t is number&&t<T()+90000000;}
+function lastOk(){return N().last.from==M()&&S(N().last.t,120)&&K(N().last.at)&&(canTalk()||(prev().get('last',{}).get('from','')==M()&&N().last.at==prev().last.at));}
+match /msgs/{m}{
+allow read:if mine();
+allow create:if mine()&&canTalk()&&N().from==M()&&N().keys().hasOnly(['from','text','at','audio','img','loc','rep'])&&S(N().text,500)&&K(N().at);
+allow update:if mine()&&((O().from==M()&&N().del==true&&N().text==''&&C().hasOnly(['del','text','audio','img','loc','rep','rx'])&&!N().keys().hasAny(['audio','img','loc','rep','rx']))||(C().hasOnly(['rx'])&&O().get('del',false)!=true&&Q('rx').hasOnly([M()])&&N().get('rx',{}).get(M(),'👍')in['❤️','👍','😂','😮','😢']));
+allow delete:if false;}}
+match /global/{id}{
+allow read:if I();
+allow create:if V()&&N().from==M()&&N().keys().hasOnly(['from','fromName','fromPhoto','text','at'])&&Y(N().fromName)&&F(N().fromPhoto)&&S(N().text,300)&&K(N().at)&&getAfter(/databases/$(x)/documents/users/$(M())).data.gAt==request.time&&U(M()).get('gAt',timestamp.value(0))<request.time - duration.value(3,'s');
+allow update:if false;
+allow delete:if I()&&(O().from==M()||A());}
+match /rooms/{code}{
+function inRoom(){return M()in O().players;}
+function host(){return O().host==M();}
+function team(){return O().get('mode','')=='team';}
+function clock(t){return t is number&&t>T()- 20000&&t<T()+20000;}
+function pl(){return Q('players');}
+function left(){return O().order.toSet().intersection(N().players.keys().toSet());}
+function added(){return N().players.keys().toSet().difference(O().players.keys().toSet());}
+allow read:if I();
+allow delete:if I()&&(A()||host());
+allow create:if D()&&code.matches('^[A-Z0-9]{6}$')&&N().host==M()&&Y(N().hostName)&&N().status=='wait'&&N().keys().hasOnly(['host','hostName','title','lock','status','lang','time','rounds','excl','players','kicked','createdAt','hostSeen','mode','tn'])&&S(N().title,24)&&N().lock is bool&&S(N().lang,5)&&N().time in[15,20,30,40]&&N().rounds in[0,5,10]&&N().kicked==[]&&N().players.keys().hasOnly([M()])&&card(N().players[M()])&&K(N().hostSeen);
+allow update:if A()||(I()&&(join()||(inRoom()&&(beat()||hostEdit()||start()||again()||spin()||say()||out()||quit()||strike()))));
+function card(p){return p.keys().hasOnly(['name','photo','at','ts','team','via'])&&Y(p.name)&&F(p.photo)&&K(p.at)&&p.ts==request.time&&p.get('team','a')in['a','b'];}
+function join(){return D()&&!inRoom()&&C().hasOnly(['players','order'])&&pl().hasOnly([M()])&&M()in N().players&&card(N().players[M()])&&!(M()in O().get('kicked',[]))&&N().players.size()<=(team()?8:11)&&(!O().get('lock',false)||exists(/databases/$(x)/documents/invites/$(code+'_'+M()))||get(/databases/$(x)/documents/rooms/$(code)/keys/$(M())).data.pw==get(/databases/$(x)/documents/rooms/$(code)/secret/pw).data.pw)&&(!('order' in C())||(O().status=='play'&&N().order==O().order.concat([M()])));}
+function beat(){return C().hasOnly(['players'])&&pl().hasOnly([M()])&&((O().status=='wait'&&!(M()in N().players))||(M()in N().players&&N().players[M()].diff(O().players[M()]).affectedKeys().hasOnly(O().status=='wait'?['here','hb','team']:['here','hb'])&&N().players[M()].get('hb',1)<T()+60000&&N().players[M()].get('team','a')in['a','b']));}
+function hostEdit(){return host()&&C().hasOnly(['players','kicked','tn','hostSeen','muted'])&&added().size()==0&&M()in N().players&&(O().status=='wait'||!('players' in C()))&&(!('hostSeen' in C())||K(N().hostSeen));}
+function start(){return host()&&O().status=='wait'&&N().status=='play'&&added().size()==0&&C().hasOnly(['players','tm','tb','status','gid','startAt','order','scores','strikes','round','used','gsd','phase','spinner','phaseAt','names','alive','turn','turnAt','need','letter','rot','last'])&&N().scores.values().toSet().hasOnly([0])&&N().order.size()>=2&&N().players.keys().hasAll(N().order)&&N().scores.keys().toSet()==N().order.toSet()&&N().round==0&&N().phase=='spin'&&N().names==[]&&N().used==[]&&S(N().gid,12)&&N().gid!=O().get('gid','')&&clock(N().startAt)&&(!team()||(N().tb.a==0&&N().tb.b==0));}
+function again(){return host()&&O().status=='play'&&O().phase=='end'&&N().status=='wait'&&C().hasOnly(['status','phase','names','gsd','alive','turn','used','round','last','muted','tb','hostSeen']);}
+function mayEnd(n){return n<2||team()||(O().rounds>0&&O().round>=O().rounds)||O().used.size()>=10;}
+function spin(){return O().status=='play'&&O().phase=='spin'&&M()in O().order&&((N().phase=='turn'&&C().hasOnly(['phase','letter','need','dict','used','round','alive','startN','turn','turnAt','names','gsd','rot','phaseAt'])&&N().round==O().round+1&&N().used.size()==O().used.size()+1&&N().names==[]&&N().alive.toSet()==left()&&N().alive.size()==left().size()&&N().alive.size()>=2&&N().startN==N().alive.size()&&N().turn in N().alive&&N().turnAt>T()- 10000&&N().turnAt<T()+30000)||(N().phase=='end'&&C().hasOnly(['phase','phaseAt','muted'])&&mayEnd(left().size())));}
+function L(){return N().names[N().names.size()- 1];}
+function X(){return N().names.size()==(O().names.size()>=80?80:O().names.size()+1);}
+function say(){return O().phase=='turn'&&O().turn==M()&&M()in O().alive&&T()>O().turnAt - 3000&&C().hasOnly(['names','scores','need','turn','turnAt'])&&X()&&L().by==M()&&(L().s=='ok'?Q('scores').hasOnly([M()])&&N().scores[M()]==O().scores.get(M(),0)+L().p&&L().p in[0,1,2,3,4,5,6]&&N().turn in O().alive&&(N().turn!=M()||O().alive.size()<2)&&clock(N().turnAt):C().hasOnly(['names'])&&L().s in['wrong','unk','rep']);}
+function result(alive,n){return(N().phase=='turn'||(N().phase in['spin','end']&&(alive.size()<2||team()||n<2)))&&(N().phase!='end'||mayEnd(n))&&(!('scores' in C())||(!team()&&alive.size()==1&&O().phase=='turn'&&N().phase!='turn'&&Q('scores').hasOnly([alive[0]])&&N().scores[alive[0]]==O().scores.get(alive[0],0)+5))&&(!('tb' in C())||(team()&&O().phase=='turn'&&N().phase!='turn'&&Q('tb').size()==1&&N().tb.a+N().tb.b==O().tb.a+O().tb.b+5))&&(N().get('turn',null)==null||N().turn in alive)&&(!('turnAt' in C())||clock(N().turnAt));}
+function out(){return O().phase=='turn'&&C().hasOnly(['alive','names','turn','turnAt','phase','spinner','phaseAt','last','muted','tb','scores'])&&O().alive.hasAll(N().alive)&&N().alive.size()==O().alive.size()- 1&&X()&&L().s=='out'&&!(L().by in N().alive)&&L().by in O().alive&&(L().by==M()||(L().by==O().turn&&T()>O().turnAt+9000))&&result(N().alive,left().size());}
+function quit(){return O().status=='play'&&C().hasOnly(['players','kicked','host','hostName','names','alive','turn','turnAt','phase','spinner','phaseAt','last','muted','tb','scores'])&&X()&&L().s=='out'&&pl().hasOnly([L().by])&&L().by in O().players&&!(L().by in N().players)&&(L().by==M()||host()||O().players[L().by].get('hb',O().players[L().by].at)<T()- 60000)&&(!('kicked' in C())||(host()&&N().kicked==O().get('kicked',[]).concat([L().by])))&&(!('host' in C())||(O().host==L().by&&N().host in N().players&&N().hostName==N().players[N().host].name))&&(!('alive' in C())||(O().alive.hasAll(N().alive)&&N().alive.toSet()==O().alive.toSet().difference([L().by].toSet())))&&result(N().get('alive',[]),left().size());}
+function strike(){return C().hasOnly(['strikes'])&&Q('strikes').hasOnly([M()]);}
+match /secret/{s}{
+allow read,write:if I()&&get(/databases/$(x)/documents/rooms/$(code)).data.host==M();}
+match /keys/{u}{
+allow get:if I()&&M()==u;
+allow list,delete:if false;
+allow create:if D()&&M()==u&&N().keys().hasOnly(['pw','n'])&&S(N().pw,8)&&N().n==1;
+allow update:if D()&&M()==u&&N().keys().hasOnly(['pw','n'])&&S(N().pw,8)&&N().n==O().n+1&&N().n<=10;}
+match /{ch}/{m}{
+function room(){return get(/databases/$(x)/documents/rooms/$(code)).data;}
+function teamOf(r){return M()in r.get('tm',{})?r.tm[M()]:r.players[M()].get('team','a');}
+function seat(r){return M()in r.players;}
+function mayRead(){return ch in['chat','chat_a','chat_b']&&(A()||(seat(room())&&(ch=='chat'||ch=='chat_'+teamOf(room()))));}
+function mayWrite(r){return seat(r)&&!(M()in r.get('muted',{}))&&(r.get('mode','')!='team'?ch=='chat':(r.host==M()||A()||ch=='chat_'+teamOf(r)));}
+allow read:if I()&&mayRead();
+allow create:if V()&&ch in['chat','chat_a','chat_b']&&mayWrite(room())&&N().from==M()&&Y(N().fromName)&&N().keys().hasOnly(['from','fromName','text','at','team'])&&S(N().text,300)&&K(N().at)&&(ch=='chat'?!('team' in N()):'chat_'+N().team==ch);
+allow update:if false;
+allow delete:if ch in['chat','chat_a','chat_b']&&A();}}
+match /boards/{p}/u/{u}{
+function wk(t){return(t.dayOfYear()- t.dayOfWeek()+10)/ 7;}
+function pad(n){return n<10?'0'+string(n):string(n);}
+function nowKey(t){return p=='m'+string(t.year())+'-'+pad(t.month())||p=='w'+string(t.year())+'-'+pad(wk(t))||(wk(t)<1&&p.matches('^w'+string(t.year()- 1)+'-5[23]$'))||(wk(t)==53&&p=='w'+string(t.year()+1)+'-01');}
+function gain(r,pts,games,wins,gid){return r.status=='play'&&r.phase=='end'&&r.gid==N().lastGid&&r.gid!=gid&&M()in r.scores&&r.scores.size()>=2&&N().pts==pts+r.scores[M()]&&N().games==games+1&&N().wins>=wins&&N().wins<=wins+1&&T()- r.startAt>8000&&r.scores[M()]<=(T()- r.startAt)/ 1000+10;}
+allow read:if I();
+allow create,update:if D()&&M()==u&&nowKey(request.time+duration.value(3,'h'))&&N().keys().hasOnly(['name','photo','pts','games','wins','lastGid','room','at'])&&Y(N().name)&&F(N().photo)&&K(N().at)&&(resource==null?gain(get(/databases/$(x)/documents/rooms/$(N().room)).data,0,0,0,''):gain(get(/databases/$(x)/documents/rooms/$(N().room)).data,O().pts,O().games,O().get('wins',0),O().lastGid));
+allow delete:if I()&&(A()||M()==u);}
+match /champs/{p}{
+function b(){return get(/databases/$(x)/documents/boards/$(p)/u/$(N().uid)).data;}
+function good(){return N().keys().hasOnly(['uid','name','photo','pts','games','kind','per','start','end','at'])&&N().per==p&&N().kind==p[0:1]&&N().pts==b().pts&&N().games==b().games&&N().name==b().name&&N().photo==b().get('photo','')&&N().start is number&&N().end is number&&N().start<N().end&&N().end<T()&&N().end>T()- 6480000000;}
+allow read:if I();
+allow create:if D()&&good();
+allow update:if D()&&good()&&N().pts>O().pts&&N().start==O().start&&N().end==O().end;
+allow delete:if I()&&(A()||O().uid==M());}
+match /teamGames/{id}{
+allow read,delete:if A();
+allow create:if D()&&N().by==M()&&id.matches('^[A-Z0-9]{6}_[a-z0-9]{1,12}$')&&get(/databases/$(x)/documents/rooms/$(id.split('_')[0])).data.host==M()&&get(/databases/$(x)/documents/rooms/$(id.split('_')[0])).data.gid==id.split('_')[1];
+allow update:if false;}
+match /stats/{id}{
+function W(k,max){return N().get(k,0)>=(resource==null?0:O().get(k,0))&&N().get(k,0)<=(resource==null?0:O().get(k,0))+max;}
+allow read:if A();
+allow create,update:if D()&&id.matches('^(total|day_[0-9-]{8,10})$')&&N().keys().hasOnly(['teamPlays','plays','onPlays','offPlays','rounds','playMs','games','said','unknown','updatedAt'])&&N().updatedAt==request.time&&W('plays',5)&&W('teamPlays',1)&&W('onPlays',5)&&W('offPlays',5)&&W('rounds',200)&&W('games',1)&&W('playMs',10800000);}
+match /suggestions/{id}{
+allow read,delete:if I()&&(A()||O().uid==M());
+allow update:if false;
+allow create:if D()&&N().uid==M()&&N().keys().hasOnly(['name','lang','uid','uname','createdAt'])&&Y(N().uname)&&S(N().name,60)&&S(N().lang,5)&&N().createdAt==request.time;}
+match /feedback/{id}{
+allow read,delete:if I()&&(A()||O().uid==M());
+allow create:if D()&&id.matches('^[A-Za-z0-9]+$')&&N().uid==M()&&N().status=='new'&&N().keys().hasOnly(['text','imgs','uid','uname','status','createdAt','ua'])&&Y(N().uname)&&S(N().text,3000)&&N().imgs is list&&N().imgs.size()<=2&&N().createdAt==request.time;
+allow update:if A()||(I()&&O().uid==M()&&C().hasOnly(['replySeen'])&&N().replySeen==true);}
+match /reports/{id}{
+allow read,delete:if I()&&(A()||O().uid==M());
+allow update:if A();
+allow create:if D()&&id.matches('^[A-Za-z0-9]+$')&&N().uid==M()&&N().target!=M()&&N().status=='new'&&Y(N().uname)&&K(N().at)&&N().keys().hasOnly(['uid','uname','target','targetName','reason','text','ctx','at','status'])&&S(N().text,500)&&S(N().ctx,300)&&S(N().targetName,30)&&S(N().reason,12);}}}
