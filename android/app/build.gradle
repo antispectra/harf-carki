@@ -1,11 +1,11 @@
 plugins { id 'com.android.application' }
 android {
     namespace 'io.github.harfcarki.app'
-    compileSdk 34
+    compileSdk 36
     defaultConfig {
         applicationId 'io.github.harfcarki.app'
-        minSdk 21
-        targetSdk 34
+        minSdk 24
+        targetSdk 36
         versionCode (System.getenv('VCODE') ? System.getenv('VCODE').toInteger() : 1)
         versionName '1.0.' + (System.getenv('VCODE') ?: '1')
     }
@@ -17,8 +17,15 @@ android {
             keyPassword System.getenv('KS_PASS')
         }
     }
+    buildFeatures { buildConfig true }
+    // telefon: elden kurulan APK. play: Google Play dosyası (AAB); pil izni yoktur, telefonun kendi listesi açılır.
+    flavorDimensions 'dagitim'
+    productFlavors {
+        telefon { dimension 'dagitim'; buildConfigField 'boolean', 'PLAY', 'false' }
+        play { dimension 'dagitim'; buildConfigField 'boolean', 'PLAY', 'true' }
+    }
     buildTypes { release { minifyEnabled false; signingConfig signingConfigs.rel } }
     lint { checkReleaseBuilds false; abortOnError false }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
-dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0' }
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0' }

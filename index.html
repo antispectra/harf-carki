@@ -325,6 +325,16 @@
   .forgot{color:var(--accent);align-self:center}
   .amsg{font-size:13.5px;text-align:center;min-height:18px;color:var(--red)}
   .amsg.ok{color:var(--accent)}
+  .acilis{position:fixed;inset:0;z-index:99999;background:var(--bg);display:grid;place-items:center;transition:opacity .25s ease}
+  .acilis.git{opacity:0;pointer-events:none}
+  .acilis img{width:112px;height:112px;border-radius:28px;box-shadow:0 8px 22px rgba(0,0,0,.16)}
+  .acilis span{position:absolute;left:0;right:0;bottom:calc(28px + env(safe-area-inset-bottom));display:flex;justify-content:center;color:#000}
+  .acilis svg{width:120px;height:auto;display:block}
+  :root[data-theme="dark"] .acilis span{color:#C9D1E2}
+  .cons{display:flex;gap:12px;align-items:flex-start;font-size:14px;line-height:1.5;margin:0 0 14px;cursor:pointer}
+  .cons input{flex:none;width:22px;height:22px;margin:0;accent-color:var(--accent)}
+  .cons a{color:var(--accent);font-weight:700}
+  .cons.eksik{color:var(--red)}
   .privacy{font-size:12px;color:var(--muted);line-height:1.5;text-align:center}
   .uname-in{display:flex;align-items:center;border:1px solid var(--line);border-radius:11px;background:var(--bg);padding-left:14px}
   .uname-in span{font-weight:700;color:var(--muted)}
@@ -622,8 +632,8 @@
   .dup-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;border-radius:14px;background:var(--red-bg);margin:8px 0} .dup-bar .grow{flex:1 1 100%} .dup-bar small{display:block;font-size:12px;color:var(--muted);margin-top:2px} .dup-bar b{color:var(--red)} .dup-bar .abtn{flex:none}
   .chipn.dup{border:2px solid var(--red)!important;color:var(--red);background:var(--red-bg)} .chipn.dup.keep{border-color:#22a862!important;color:#22a862;background:rgba(34,168,98,.1)}
   /* Bağlantı kapsülü */
-  .net-pill{position:fixed;left:50%;top:calc(64px + env(safe-area-inset-top));z-index:95;transform:translate(-50%,-140%);display:flex;align-items:center;gap:8px;padding:7px 14px 7px 11px;border-radius:999px;font-size:13px;font-weight:700;color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.18);transition:transform .35s cubic-bezier(.2,1.2,.4,1),background .3s;pointer-events:none;white-space:nowrap;max-width:92vw}
-  .net-pill.show{transform:translate(-50%,0)}
+  .net-pill{position:fixed;left:50%;top:calc(64px + env(safe-area-inset-top));z-index:95;transform:translate(-50%,-140%);display:flex;align-items:center;gap:8px;padding:7px 14px 7px 11px;border-radius:999px;font-size:13px;font-weight:700;color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.18);visibility:hidden;transition:transform .35s cubic-bezier(.2,1.2,.4,1),background .3s,visibility 0s .35s;pointer-events:none;white-space:nowrap;max-width:92vw}
+  .net-pill.show{transform:translate(-50%,0);visibility:visible;transition-delay:0s}
   .net-pill i{width:8px;height:8px;border-radius:50%;background:#fff;flex:none}
   .net-pill.k-down{background:#d64541} .net-pill.k-retry{background:#e8a317;color:#3a2500} .net-pill.k-retry i{background:#3a2500;animation:netBlink .8s ease-in-out infinite}
   .net-pill.k-ok{background:#22a862} .net-pill.k-weak{background:#e8590c} .net-pill.k-weak i{animation:netBlink 1.2s ease-in-out infinite}
@@ -2260,6 +2270,9 @@ form.og-type .snd-btn:disabled{opacity:.35;filter:grayscale(.8);box-shadow:none;
 </style>
 </head>
 <body>
+<!-- v227: açılış ekranı; altta yayıncı yazısı (öbür Antispectra uygulamalarıyla aynı). Oyun arkada yüklenir, bekletmez. -->
+<div class="acilis" id="acilis" aria-hidden="true"><img src="logo2-192.png" alt=""><span><svg viewBox="0 52.8 1040.1 169.9" role="img" aria-label="Antispectra"><g transform="translate(-10.7692 40.5769) scale(1.346154)"><path d="M12 104 L26 104 L67 27.12 L60 14 Z M108 104 L94 104 L69.63 58.31 L76.63 45.19 Z" fill="currentColor" stroke="currentColor" stroke-width="8" stroke-linejoin="round"/><circle cx="60" cy="92" r="8" fill="currentColor"/></g><path d="M166.98 124.7V185.96H155.03V87.7H166.54L166.63 110.64H164.79Q168.83 97.81 177.49 92.09Q186.14 86.38 197.3 86.38Q207.32 86.38 214.84 90.56Q222.35 94.73 226.62 102.73Q230.88 110.73 230.88 122.42V185.96H219.01V123.3Q219.01 111.25 212.25 104.27Q205.48 97.28 194.14 97.28Q186.41 97.28 180.25 100.58Q174.1 103.87 170.54 110.07Q166.98 116.26 166.98 124.7ZM304.16 87.7V98.07H257.4V87.7ZM271.99 64.32H283.95V162.76Q283.95 170.05 287.2 173.48Q290.45 176.91 297.13 176.21Q298.36 176.21 300.16 175.9Q301.96 175.59 303.54 175.24L306.01 185.52Q304.07 186.14 301.74 186.49Q299.41 186.84 297.04 186.93Q285.26 187.72 278.63 181.35Q271.99 174.98 271.99 163.55ZM334.64 185.96V87.7H346.59V185.96ZM340.7 69.51Q337.1 69.51 334.55 67.05Q332 64.58 332 61.16Q332 57.64 334.55 55.22Q337.1 52.81 340.7 52.81Q344.31 52.81 346.86 55.22Q349.4 57.64 349.4 61.16Q349.4 64.58 346.86 67.05Q344.31 69.51 340.7 69.51ZM417.94 188.07Q408.27 188.07 400.8 185.13Q393.33 182.18 388.5 176.51Q383.66 170.84 381.9 162.58L393.33 159.86Q395.44 168.73 401.72 173.09Q408.01 177.44 417.76 177.44Q428.93 177.44 435.65 172.43Q442.37 167.42 442.37 159.95Q442.37 153.97 438.37 150.01Q434.38 146.06 426.38 144.13L410.38 140.26Q397.72 137.18 391.44 130.63Q385.16 124.09 385.16 114.15Q385.16 105.89 389.59 99.65Q394.03 93.41 401.81 89.9Q409.59 86.38 419.52 86.38Q428.84 86.38 435.52 89.24Q442.2 92.09 446.55 97.28Q450.9 102.47 453.1 109.58L442.2 112.4Q439.91 105.63 434.59 101.19Q429.28 96.75 419.61 96.75Q409.85 96.75 403.53 101.41Q397.2 106.07 397.2 113.45Q397.2 119.69 401.46 123.65Q405.72 127.6 414.78 129.8L429.8 133.4Q442.29 136.48 448.48 142.98Q454.68 149.49 454.68 159.24Q454.68 167.68 450.02 174.18Q445.36 180.69 437.06 184.38Q428.75 188.07 417.94 188.07ZM489.55 222.7V87.7H501.15V106.6H502.47Q504.4 102.11 508.05 97.46Q511.7 92.8 517.63 89.59Q523.56 86.38 532.62 86.38Q544.66 86.38 553.71 92.71Q562.76 99.04 567.86 110.46Q572.96 121.89 572.96 137.09Q572.96 152.39 567.91 163.86Q562.85 175.33 553.8 181.7Q544.75 188.07 532.62 188.07Q523.83 188.07 517.81 184.86Q511.79 181.65 508.14 176.91Q504.49 172.16 502.47 167.59H501.5V222.7ZM531.04 177.26Q540.7 177.26 547.34 171.9Q553.97 166.54 557.45 157.4Q560.92 148.26 560.92 137.01Q560.92 125.76 557.49 116.75Q554.06 107.74 547.38 102.47Q540.7 97.19 531.04 97.19Q521.54 97.19 514.91 102.29Q508.27 107.39 504.8 116.35Q501.33 125.32 501.33 137.01Q501.33 148.7 504.84 157.79Q508.36 166.89 515 172.07Q521.63 177.26 531.04 177.26ZM647.73 188.07Q633.94 188.07 623.87 181.61Q613.81 175.15 608.32 163.73Q602.82 152.3 602.82 137.45Q602.82 122.59 608.23 111.08Q613.63 99.57 623.34 92.97Q633.06 86.38 645.89 86.38Q653.97 86.38 661.45 89.33Q668.92 92.27 674.89 98.29Q680.87 104.31 684.3 113.54Q687.72 122.77 687.72 135.25V140.43H610.64V130.15H681.31L675.86 134.02Q675.86 123.47 672.26 115.12Q668.65 106.77 661.97 101.94Q655.29 97.1 645.89 97.1Q636.57 97.1 629.58 102.03Q622.6 106.95 618.69 115.03Q614.78 123.12 614.78 132.79V138.94Q614.78 150.45 618.82 159.11Q622.86 167.77 630.29 172.56Q637.71 177.35 647.82 177.35Q654.68 177.35 659.91 175.15Q665.14 172.95 668.7 169.31Q672.26 165.66 674.01 161.35L685.35 164.96Q683.07 171.11 678.01 176.38Q672.96 181.65 665.31 184.86Q657.67 188.07 647.73 188.07ZM760.57 187.81Q747.73 187.81 737.98 181.39Q728.22 174.98 722.69 163.55Q717.15 152.12 717.15 137.27Q717.15 122.15 722.69 110.68Q728.22 99.21 737.98 92.8Q747.73 86.38 760.57 86.38Q768.04 86.38 774.28 88.58Q780.52 90.78 785.35 94.42Q790.19 98.07 793.39 102.51Q796.6 106.95 798.1 111.43L786.76 114.95Q785.97 112.22 783.86 109.15Q781.75 106.07 778.45 103.34Q775.16 100.62 770.67 98.91Q766.19 97.19 760.57 97.19Q750.55 97.19 743.56 102.64Q736.57 108.09 732.88 117.14Q729.19 126.2 729.19 137.27Q729.19 148.17 732.88 157.22Q736.57 166.27 743.56 171.68Q750.55 177.08 760.57 177.08Q766.28 177.08 770.85 175.33Q775.42 173.57 778.8 170.8Q782.19 168.03 784.3 164.82Q786.41 161.62 787.2 158.8L798.45 162.32Q797.04 166.89 793.79 171.37Q790.54 175.85 785.62 179.59Q780.69 183.32 774.37 185.57Q768.04 187.81 760.57 187.81ZM866.1 87.7V98.07H819.35V87.7ZM833.94 64.32H845.89V162.76Q845.89 170.05 849.14 173.48Q852.39 176.91 859.07 176.21Q860.3 176.21 862.1 175.9Q863.91 175.59 865.49 175.24L867.95 185.52Q866.02 186.14 863.69 186.49Q861.36 186.84 858.98 186.93Q847.21 187.72 840.57 181.35Q833.94 174.98 833.94 163.55ZM896.58 185.96V87.7H908.18V102.99H909.06Q912.05 95.43 919.3 90.91Q926.55 86.38 935.78 86.38Q937.28 86.38 938.95 86.43Q940.62 86.47 941.85 86.56V98.51Q941.23 98.33 939.21 98.11Q937.19 97.9 934.81 97.9Q927.26 97.9 921.28 101.15Q915.3 104.4 911.92 110.02Q908.54 115.65 908.54 122.94V185.96ZM997.11 188.16Q988.14 188.16 980.81 184.73Q973.47 181.3 969.12 174.62Q964.77 167.94 964.77 158.45Q964.77 151.16 967.49 146.19Q970.21 141.23 975.31 138.02Q980.41 134.81 987.31 132.96Q994.21 131.12 1002.56 130.06Q1010.73 129.01 1016.45 128.26Q1022.16 127.51 1025.19 125.84Q1028.22 124.17 1028.22 120.48V118.2Q1028.22 111.61 1025.54 106.86Q1022.86 102.11 1017.72 99.57Q1012.58 97.02 1005.2 97.02Q998.25 97.02 992.98 99.17Q987.71 101.32 984.23 104.79Q980.76 108.27 979 112.4L967.58 108.53Q970.83 100.53 976.72 95.7Q982.61 90.86 989.99 88.62Q997.37 86.38 1004.93 86.38Q1010.73 86.38 1016.88 87.92Q1023.04 89.46 1028.31 93.11Q1033.58 96.75 1036.84 103.12Q1040.09 109.5 1040.09 119.25V185.96H1028.4V170.4H1027.52Q1025.41 174.89 1021.28 178.97Q1017.15 183.06 1011.13 185.61Q1005.11 188.16 997.11 188.16ZM998.87 177.52Q1007.83 177.52 1014.42 173.57Q1021.02 169.61 1024.62 162.93Q1028.22 156.25 1028.22 148.26V134.28Q1026.9 135.51 1023.92 136.48Q1020.93 137.45 1017.1 138.15Q1013.28 138.85 1009.41 139.38Q1005.55 139.91 1002.65 140.26Q994.47 141.23 988.63 143.42Q982.78 145.62 979.75 149.4Q976.72 153.18 976.72 158.98Q976.72 164.87 979.62 169Q982.52 173.13 987.53 175.33Q992.54 177.52 998.87 177.52Z" fill="currentColor"/></svg></span></div>
+<script>(function(){ var a = document.getElementById('acilis'), bit = function(){ if (!a) return; a.classList.add('git'); setTimeout(function(){ if (a) a.remove(); a = null; }, 260); }; setTimeout(bit, 1000); a.onclick = bit; })();</script>
 <div class="app">
   <section class="stage">
     <header class="top">
@@ -2361,6 +2374,7 @@ form.og-type .snd-btn:disabled{opacity:.35;filter:grayscale(.8);box-shadow:none;
     <div class="s-head"><div class="s-wrap s-headin"><button class="icon-btn" data-close="authPage" aria-label="Geri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button><h2 data-i18n="signIn">Giriş yap</h2></div></div>
     <div class="s-body"><div class="s-wrap narrow">
       <p class="lead" data-i18n="authLead">Online oynamak için giriş yap ya da yeni hesap oluştur.</p>
+      <label class="cons" id="aConsL"><input type="checkbox" id="aCons"><span id="aConsT"></span></label>
       <button class="btn gbtn" id="gSign"><svg viewBox="0 0 48 48" width="20" height="20"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg><span data-i18n="withGoogle">Google ile devam et</span></button>
       <div class="or"><span data-i18n="or">veya e-posta ile</span></div>
       <div class="seg" id="authSeg"><button data-v="in" class="on" data-i18n="signIn">Giriş yap</button><button data-v="up" data-i18n="signUp">Hesap oluştur</button></div>
@@ -2961,6 +2975,7 @@ function t(k, ...a){ let v = (I18N[settings.ui]||I18N.tr)[k]; if (v === undefine
 function applyI18n(){
   document.documentElement.lang = settings.ui;
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+  setTimeout(() => { try { consDraw(); } catch(_){} }, 0);
   document.querySelectorAll('[data-i18n-ph]').forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
   $('spinLabel').textContent = t(current ? 'newLetter' : 'spin');
   drawWheel(); renderList();
@@ -3881,7 +3896,7 @@ try { updateThemeBtn(); } catch(_){} resetPlayers(); try { applyI18n(); } catch(
 // Uygulama olarak kurulabilmesi için (Claude içinde çalışmaz, sorun değil)
 if ('serviceWorker' in navigator && !inClaude){ try { navigator.serviceWorker.register('sw.js').catch(()=>{}); } catch(_){} }
 /* Hangi sürüm açık: ayarların en altında görünür (güncelleme geldi mi kontrolü için) */
-const APP_V = '226';   // her teslimde sw.js ile birlikte artırılır
+const APP_V = '227';   // her teslimde sw.js ile birlikte artırılır
 try { caches.keys().then(k => { const v = k.map(x => (x.match(/^isim-zinciri-v(\d+)$/) || [])[1]).filter(Boolean).map(Number).sort((a, b) => b - a)[0]; const e = document.getElementById('appVer'); if (e) e.textContent = 'v' + APP_V + (v && String(v) !== APP_V ? ' (önbellek v' + v + ')' : '') + ' · ' + location.host; }).catch(() => {}); } catch(_){}
 </script>
 <script>
@@ -6398,6 +6413,15 @@ $('delGo').onclick = async () => {
     const bl = await F.getDocs(F.collection(db, 'users', uid, 'blocked')); bl.forEach(d => ops.push(d.ref));
     try { (await F.getDocs(F.collection(db, 'users', uid, 'inbox'))).forEach(d => ops.push(d.ref)); } catch(_){}
     ops.push(F.doc(db, 'avatars', uid));
+    // v227: özel mesajlar karşı tarafta da silinir ("herkesten sil" ile aynı yol). Biri silinemezse hesap silme durmaz.
+    try {
+      for (const c of (await F.getDocs(F.query(F.collection(db, 'dms'), F.where('members', 'array-contains', uid)))).docs){
+        const ms = (await F.getDocs(F.query(F.collection(db, 'dms', c.id, 'msgs'), F.where('from', '==', uid)))).docs.filter(d => !d.data().del);
+        for (let i = 0; i < ms.length; i += 400){ const b = F.writeBatch(db);
+          ms.slice(i, i + 400).forEach(d => b.update(d.ref, { del:true, text:'', audio:F.deleteField(), img:F.deleteField(), loc:F.deleteField(), rep:F.deleteField(), rx:F.deleteField() })); await b.commit(); }
+        if ((c.data().last || {}).from === uid) await F.setDoc(c.ref, { members:c.data().members, last:{ t:'🚫 ' + dmx('deleted'), from:uid, at:c.data().last.at } }, { merge:true });
+      }
+    } catch(e){ console.warn('özel mesaj silme', e); }
     try { const P = perInfo(); ops.push(F.doc(db, 'boards', P.w.key, 'u', uid), F.doc(db, 'boards', P.m.key, 'u', uid));
       (await F.getDocs(F.query(F.collection(db, 'champs'), F.where('uid', '==', uid)))).forEach(d => ops.push(d.ref));
       (await F.getDocs(F.query(F.collection(db, 'global'), F.where('from', '==', uid)))).forEach(d => ops.push(d.ref)); } catch(e){ console.warn(e); }
@@ -7003,6 +7027,19 @@ $('cbNo').onclick = () => $('closeBox').classList.remove('show');
 $('closeBox').onclick = e => { if (e.target.id === 'closeBox') $('closeBox').classList.remove('show'); };
 $('cbYes').onclick = () => { $('closeBox').classList.remove('show'); $('timeout').classList.remove('show'); $('sumModal').classList.remove('show'); resetSession(); clearOffPlayers(); showHome(); };
 
+/* ---------- v227: kullanım koşulları onayı (mesajlaşma olduğu için Google Play şartı) ---------- */
+const CONS = {
+  tr:['En az 13 yaşındayım. <a href="kosullar.html" target="_blank" rel="noopener">Kullanım koşullarını</a> ve <a href="gizlilik.html" target="_blank" rel="noopener">gizlilik politikasını</a> okudum, kabul ediyorum.', 'Devam etmek için önce koşulları kabul et.'],
+  az:['Ən azı 13 yaşım var. <a href="kosullar.html#az" target="_blank" rel="noopener">İstifadə şərtlərini</a> və <a href="gizlilik.html#az" target="_blank" rel="noopener">məxfilik siyasətini</a> oxudum, qəbul edirəm.', 'Davam etmək üçün əvvəlcə şərtləri qəbul et.'] };
+const consL = () => CONS[settings.ui === 'az' ? 'az' : 'tr'];
+function consDraw(){ $('aConsT').innerHTML = consL()[0]; try { $('aCons').checked = localStorage.getItem('iz-kosul') === '1'; } catch(_){} }
+function consOk(){
+  if ($('aCons').checked) return true;
+  $('aConsL').classList.add('eksik'); $('aMsg').className = 'amsg'; $('aMsg').textContent = consL()[1];
+  $('aConsL').scrollIntoView({ block:'center' }); return false;
+}
+$('aCons').onchange = e => { try { localStorage.setItem('iz-kosul', e.target.checked ? '1' : '0'); } catch(_){} if (e.target.checked){ $('aConsL').classList.remove('eksik'); $('aMsg').textContent = ''; } };
+
 /* ---------- Giriş / hesap oluştur ---------- */
 let authMode = 'in';
 function setAuthMode(m){
@@ -7019,7 +7056,7 @@ function authErr(e){
 }
 function busy(btn, on){ btn.disabled = on; btn.style.opacity = on ? .6 : ''; }
 $('authForm').onsubmit = async e => {
-  e.preventDefault(); if (!FB) return;
+  e.preventDefault(); if (!consOk() || !FB) return;
   const email = $('aEmail').value.trim(), pass = $('aPass').value;
   if (authMode === 'up' && pass !== $('aPass2').value){ $('aMsg').className = 'amsg'; $('aMsg').textContent = t('passMismatch'); return; }
   busy($('aSubmit'), true);
@@ -7030,7 +7067,7 @@ $('authForm').onsubmit = async e => {
   busy($('aSubmit'), false);
 };
 $('gSign').onclick = async () => {
-  if (!FB) return;
+  if (!consOk() || !FB) return;
   const prov = new FB.U.GoogleAuthProvider(); prov.setCustomParameters({ prompt:'select_account' });
   try { await FB.U.signInWithPopup(FB.auth, prov); }
   catch(err){

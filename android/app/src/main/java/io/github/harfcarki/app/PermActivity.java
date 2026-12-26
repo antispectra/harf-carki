@@ -142,6 +142,12 @@ public class PermActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(22), dp(40), dp(22), dp(28));
         sv.addView(root);
+        // Android 15 ve sonrasında ekran sistem çubuklarının altına uzar; içerik aynı yerde kalsın.
+        if (Build.VERSION.SDK_INT >= 35) sv.setOnApplyWindowInsetsListener((v, w) -> {
+            android.graphics.Insets s1 = w.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+            v.setPadding(s1.left, s1.top, s1.right, s1.bottom);
+            return w;
+        });
 
         TextView t = new TextView(this);
         t.setText(tx("Harf Çarkı için izinler", "Harf Çarkı üçün icazələr"));
@@ -196,7 +202,8 @@ public class PermActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 23)
             row("🔋", tx("Pil kısıtlamasını kaldır", "Batareya məhdudiyyətini götür"), tx("Telefon uygulamayı arka planda kapatmasın", "Telefon tətbiqi arxa planda bağlamasın"),
                     batteryOk(), v -> {
-                        Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()));
+                        Intent i = BuildConfig.PLAY ? new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                : new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()));
                         if (can(i)) startActivity(i); else startActivity(appDetails());
                     });
         final Intent au = autostartIntent();
