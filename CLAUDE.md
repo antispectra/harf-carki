@@ -16,7 +16,7 @@ Son harften isim zinciri oyunu. PWA (tek dosya `index.html`) + Android kabuğu (
 ## Android (APK)
 - `android/` → androidbrowserhelper ile TWA. Açılışta `PermActivity` izin ekranı (bildirim, pil kısıtlaması, otomatik başlatma, Xiaomi arka planda açılma) → sonra oyunu açar.
 - `.github/workflows/apk.yml` APK'yı derler ve `android` etiketli sürüme `HarfCarki.apk` olarak koyar.
-- İmza anahtarı depoda **yok**; GitHub Secrets → `HC_KEYSTORE` (base64 jks). Şifre workflow içinde. Paket adı `io.github.harfcarki.app`, SHA256 parmak izi `.well-known/assetlinks.json` içinde.
+- İmza anahtarı depoda **yok**; GitHub Secrets → `HC_KEYSTORE` (base64 jks). Şifresi GitHub Secrets → `HC_KS_PASS`; koda yazılmaz. Paket adı `io.github.harfcarki.app`, SHA256 parmak izi `.well-known/assetlinks.json` içinde.
 - `indir.html`: davet linki buraya gelir. Android → APK indir düğmesi; iPhone/bilgisayar → doğrudan oyun.
 - Google Play'e Antispectra geliştirici hesabıyla çıkılacak (Play için AAB gerekir; ileride eklenecek).
 

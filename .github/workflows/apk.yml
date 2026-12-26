@@ -17,15 +17,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
       - name: İmza anahtarı
-        env: { HC_KEYSTORE: '${{ secrets.HC_KEYSTORE }}' }
+        env: { HC_KEYSTORE: '${{ secrets.HC_KEYSTORE }}', HC_KS_PASS: '${{ secrets.HC_KS_PASS }}' }
         run: |
+          if [ -z "$HC_KS_PASS" ]; then echo "::error::HC_KS_PASS gizli anahtarı eklenmemiş (Settings → Secrets and variables → Actions)"; exit 1; fi
           if [ -z "$HC_KEYSTORE" ]; then echo "::error::HC_KEYSTORE gizli anahtarı eklenmemiş (Settings → Secrets and variables → Actions)"; exit 1; fi
           echo "$HC_KEYSTORE" | base64 -d > "$RUNNER_TEMP/hc.jks"
       - name: Derle
         working-directory: android
         env:
           KS_FILE: '${{ runner.temp }}/hc.jks'
-          KS_PASS: 'HarfCarki2026!'
+          KS_PASS: '${{ secrets.HC_KS_PASS }}'
           VCODE: '${{ github.run_number }}'
         run: gradle --no-daemon assembleRelease
       - run: cp android/app/build/outputs/apk/release/app-release.apk HarfCarki.apk
