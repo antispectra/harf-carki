@@ -3,6 +3,6 @@
   "target": {
     "namespace": "android_app",
     "package_name": "io.github.harfcarki.app",
-    "sha256_cert_fingerprints": ["A7:56:95:2E:D6:5A:79:58:4C:62:C7:0F:91:A3:97:DD:EA:79:AF:59:DC:2A:D4:70:91:89:20:45:D8:CE:5C:37"]
+    "sha256_cert_fingerprints": ["2B:FE:CE:36:0E:24:42:54:6B:D7:A7:E5:29:2A:97:5B:AE:C1:19:3F:B6:EE:E0:D4:7D:A8:53:25:56:A3:B3:E9"]
   }
 }]
