@@ -7522,7 +7522,7 @@ function hintSync(){
     if (pat.hidden === showP) pat.hidden = !showP;
     const { inp } = hintEls(), pr = showP ? (pat.offsetWidth + 100) + 'px' : ''; if (inp && inp.style.paddingRight !== pr) inp.style.setProperty('padding-right', pr, pr ? 'important' : ''); }
   if (!on) hintMenuClose();
-  try { admSug(c, on); } catch(_){}
+  try { admHint(c, on); } catch(_){}
 }
 function hintMenuClose(){ const m = $('hintMenu'); if (m) m.remove(); }
 function hintMenu(btn){
@@ -7582,7 +7582,7 @@ setInterval(() => { try { if (!ONL || !me) return; const r = OL.room; if (!r || 
   (r.names || []).forEach((n, i) => { if (n.s === 'out' && n.by === me.uid){ const k = r.gid + ':' + r.round + ':' + i; if (!STRK_OUT.has(k)){ STRK_OUT.add(k); strkHit('on:' + OL.code + ':' + r.gid + '|' + me.uid, 'bad'); } } }); } catch(_){} }, 700);
 /* v222: yalnız yöneticiye, yalnız online — sıra sendeyken yazı satırında soluk bir isim önerisi; satıra iki kez dokununca yazılır */
 var ADMS = { key:null, w:null, inp:null, ph0:'' };
-function admSug(c, on){
+function admHint(c, on){
   const { inp } = hintEls(); if (!inp) return;
   if (ONL && isAdminUser && on && c && c.need){
     if (!ADMS.inp){ ADMS.inp = inp; ADMS.ph0 = inp.placeholder || ''; }
