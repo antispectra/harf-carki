@@ -3939,8 +3939,11 @@ async function fbInit(){
 /* ---------- İsim listesi (admin) ---------- */
 let namesReady = Promise.resolve(), isAdminUser = false, syncT = null;
 /* Açılışta zıplama olmasın: son hesap görünümü hafızadan hemen çizilir, Firebase gelince sessizce güncellenir */
-let ACC_LOAD = true, ACC = null; try { ACC = JSON.parse(localStorage.getItem('iz-acct') || 'null'); } catch(_){}
-try { if (ACC){ if (ACC.admin) document.body.classList.add('admin'); const ac = document.getElementById('acctCard'); if (ac && ACC.html) ac.innerHTML = ACC.html; } } catch(_){}
+let ACC_LOAD = true, ACC = null; try { localStorage.removeItem('iz-acct'); ACC = JSON.parse(localStorage.getItem('iz-acct2') || 'null'); } catch(_){}
+/* Açılışta gösterilen hesap kartı: telefonda hazır HTML değil yalnız ad ve fotoğraf saklanır, kart her seferinde temiz üretilir */
+function accView(a){ const e = x => String(x || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'), ph = /^(https:\/\/[a-z0-9-]+\.googleusercontent\.com\/|data:image\/(png|jpe?g|webp|gif);base64,)/i.test(a.photo || '') ? a.photo : '', nm = String(a.name || '?');
+  return `<span class="av-ed" data-phpick role="button" tabindex="0"><span class="av ">${ph ? `<img src="${e(ph)}" alt="" referrerpolicy="no-referrer">` : e(nm.charAt(0).toLocaleUpperCase('tr'))}</span><i class="cam">📷</i></span><span class="who who-big"><span class="nm-line"><b>@${e(nm)}</b></span></span>`; }
+try { if (ACC){ if (ACC.admin) document.body.classList.add('admin'); const ac = document.getElementById('acctCard'); if (ac && ACC.name) ac.innerHTML = accView(ACC); } } catch(_){}
 async function loadRemoteNames(){
   try {
     const s = await FB.F.getDoc(FB.F.doc(FB.db, 'config', 'names'));
@@ -3974,14 +3977,16 @@ async function pushNames(){
    ekrana kod olarak basılamaz. Mesaj metni ('text') olduğu gibi kalır; o zaten ekrana basılırken escH/msgTxt ile temizlenir. */
 const cleanStr = v => /[<>"`]/.test(v) ? v.replace(/</g, '‹').replace(/>/g, '›').replace(/["`]/g, '”') : v;
 function cleanDoc(v, k, n = 0){
-  if (typeof v === 'string') return k === 'text' ? v : cleanStr(v);
+  if (typeof v === 'string') return k === 'text' && n === 1 ? v : cleanStr(v);   // yalnız belgenin kendi mesaj metni; alt haritalardaki 'text' de temizlenir
   if (!v || typeof v !== 'object' || n > 12) return v;
   if (Array.isArray(v)) return v.map(x => cleanDoc(x, '', n + 1));
   if (Object.getPrototypeOf(v) !== Object.prototype) return v;   // tarih gibi özel türler
   const o = {}; for (const [a, x] of Object.entries(v)) if (a !== '__proto__' && !/[<>"`]/.test(a)) o[a] = cleanDoc(x, a, n + 1);
   return o;
 }
-function guardDocs(F){ const P = F.DocumentSnapshot.prototype, od = P.data; P.data = function(...a){ return cleanDoc(od.apply(this, a)); }; }
+function guardDocs(F){ const P = F.DocumentSnapshot.prototype, od = P.data; P.data = function(...a){ return cleanDoc(od.apply(this, a)); };
+  let q = P, gd; while (q && !(gd = Object.getOwnPropertyDescriptor(q, 'id'))) q = Object.getPrototypeOf(q);
+  if (gd && gd.get) Object.defineProperty(P, 'id', { ...gd, get(){ return cleanStr(gd.get.call(this)); } }); }   // belge kimliğini de yazan kişi seçebilir
 const escH = x => String(x == null ? '' : x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
 const today = () => new Date().toLocaleDateString('sv');
 const FOREVER = new Date('9999-01-01T00:00:00Z');
@@ -4103,7 +4108,7 @@ async function admSummary(){
 
 async function teamGamesBox(){
   const { F, db } = FB; let rows = [];
-  try { const sn = await F.getDocs(F.query(F.collection(db, 'teamGames'), F.orderBy('at', 'desc'), F.limit(15))); sn.forEach(d => rows.push({ id:d.id, ...d.data() })); } catch(e){ console.warn('tg', e); }
+  try { const sn = await F.getDocs(F.query(F.collection(db, 'teamGames'), F.orderBy('at', 'desc'), F.limit(15))); sn.forEach(d => rows.push({ ...d.data(), id:d.id })); } catch(e){ console.warn('tg', e); }
   if (!$('teamPlay')) return;
   const when = ms => new Date(ms).toLocaleString(LOC(), { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
   $('teamPlay').innerHTML = box('👥 Takım oyunları', rows.length ? rows.map(g => `<div class="tg-row"><div class="tg-top"><b>${g.win ? '🏆 ' + escH(g.win === 'a' ? g.na : g.nb) + ' kazandı' : '🤝 Berabere'}</b><small>${when(g.at)} · ⏱ ${fmtDur(g.dur)} · 🔄 ${g.rounds || 0} tur</small></div>
@@ -4113,7 +4118,7 @@ async function teamGamesBox(){
 }
 async function topPlayers(){
   const { F, db } = FB; let rows = [];
-  try { const sn = await F.getDocs(F.query(F.collection(db, 'users'), F.orderBy('stats.playMs', 'desc'), F.limit(15))); sn.forEach(d => rows.push({ id:d.id, ...d.data() })); } catch(e){ console.warn('top', e); }
+  try { const sn = await F.getDocs(F.query(F.collection(db, 'users'), F.orderBy('stats.playMs', 'desc'), F.limit(15))); sn.forEach(d => rows.push({ ...d.data(), id:d.id })); } catch(e){ console.warn('top', e); }
   if (!$('topPlay')) return;
   $('topPlay').innerHTML = box('⏱ En çok oynayanlar', rows.length ? rows.map((u, i) => { const st = u.stats || {};
     return `<div class="arow"><span class="num">${i + 1}</span><span class="grow"><b data-prof="${escH(u.id)}">@${escH(u.username || '?')}</b><small class="tp-s">🎮 ${st.games || 0} oyun · 🔄 ${st.rounds || 0} tur<br>🌐 online ${st.onGames || 0}${st.teamGames ? ` (👥 takım ${st.teamGames})` : ''} · 📱 tek telefon ${st.offGames || 0}</small></span><b class="num">${fmtDur(st.playMs)}</b></div>`; }).join('')
@@ -4151,7 +4156,7 @@ async function admSug(){
   if (admTab !== 'sug') return;
   const flag = l => (baseL(l) === 'az' ? '🇦🇿' : '🇹🇷') + ({ s:'🏙', u:'🌍', k:'🎲' }[kindOf(l)] || '');
   $('admBody').innerHTML = box('Oyunculardan gelen isim önerileri', sugGroups.length ? sugGroups.map((x,i) => {
-    const inList = NAMESET[x.lang].has(x.name);
+    const inList = !!NAMESET[x.lang] && NAMESET[x.lang].has(x.name);
     return `<div class="arow"><span>${flag(x.lang)}</span><span class="grow"><b>${escH(cap(x.name, x.lang))}</b><small>${x.ids.length} öneri · ${escH([...x.who].map(u => '@'+u).join(', '))}${inList?' · zaten listede':''}</small></span>
       <button class="abtn ok" data-ok="${i}">✓ Ekle</button><button class="abtn no" data-no="${i}">✕</button></div>`; }).join('') : '<p class="s-note">Yeni öneri yok. Oyuncular "Listede yok" çıkan isimlerin yanındaki 💡 Öner butonuyla buraya öneri gönderir.</p>');
   const done = async (i, add) => {
@@ -4179,10 +4184,10 @@ async function loadUsers(){
     snap = q ? await F.getDocs(F.query(F.collection(db, 'users'), F.where('unameLower', '>=', q), F.where('unameLower', '<=', q + ''), F.limit(25)))
              : await F.getDocs(F.query(F.collection(db, 'users'), F.orderBy('createdAt', 'desc'), F.limit(25)));
   } catch(e){ console.warn(e); $('uRes').innerHTML = `<p class="s-note">Kullanıcılar alınamadı.</p>`; return; }
-  const rows = []; snap.forEach(d => rows.push({ id:d.id, ...d.data() }));
+  const rows = []; snap.forEach(d => rows.push({ ...d.data(), id:d.id }));
   $('uRes').innerHTML = `<h3 class="s-note" style="margin-bottom:4px">${q ? 'Arama sonuçları' : 'Son katılanlar'}</h3>` + (rows.length ? rows.map(u => {
     const b = banEnd(u), self = u.id === me.uid, when = u.createdAt && u.createdAt.toDate ? u.createdAt.toDate().toLocaleDateString(LOC()) : '';
-    return `<div class="urow" data-u="${u.id}"><div class="top2">${avOf(u.username, u.photo)}
+    return `<div class="urow" data-u="${escH(u.id)}"><div class="top2">${avOf(u.username, u.photo)}
       <span class="grow"><b>@${escH(u.username)}</b>${b ? `<span class="ban">${banText(b) ? banText(b) + "'e kadar engelli" : 'Kalıcı engelli'}</span>` : ''}<small style="display:block;color:var(--muted);font-size:12px">${when ? 'Katıldı: ' + when : ''}${self ? ' · sen' : ''}</small><small style="display:block;color:var(--accent);font-size:12px;font-weight:700">🎮 ${(u.stats || {}).games || 0} oyun · 🔄 ${(u.stats || {}).rounds || 0} tur · ⏱ ${fmtDur((u.stats || {}).playMs || 0)}</small></span></div>
       ${self ? '' : `<div class="ubtns"><button class="abtn" data-act="ren">✏️ Adını değiştir</button>${u.photo && u.photo !== 'none' ? '<button class="abtn no" data-act="nophoto">🖼 Fotoğrafı kaldır</button>' : ''}<button class="abtn no" data-act="7">7 gün engelle</button><button class="abtn no" data-act="30">30 gün engelle</button><button class="abtn no" data-act="inf">Süresiz engelle</button>${b ? '<button class="abtn ok" data-act="unban">Engeli kaldır</button>' : ''}</div>`}</div>`; }).join('') : '<p class="s-note">Kullanıcı bulunamadı.</p>');
   $('uRes').querySelectorAll('[data-act]').forEach(btn => btn.onclick = () => userAct(rows.find(r => r.id === btn.closest('[data-u]').dataset.u), btn.dataset.act, btn));
@@ -4221,7 +4226,7 @@ async function userAct(u, act, btn){
 
 async function admAnn(){
   loading(); await loadAnn(); let past = [];
-  try { const sn = await FB.F.getDocs(FB.F.query(FB.F.collection(FB.db, 'announcements'), FB.F.orderBy('at', 'desc'), FB.F.limit(30))); past = sn.docs.map(d => ({ id:d.id, ...d.data() })).sort((a, b) => b.at - a.at); } catch(e){ console.warn(e); }
+  try { const sn = await FB.F.getDocs(FB.F.query(FB.F.collection(FB.db, 'announcements'), FB.F.orderBy('at', 'desc'), FB.F.limit(30))); past = sn.docs.map(d => ({ ...d.data(), id:d.id })).sort((a, b) => b.at - a.at); } catch(e){ console.warn(e); }
   if (admTab !== 'ann') return;
   const a = annData || {};
   $('admBody').innerHTML = box('📣 Herkese bildirim gönder', `<p class="s-note" style="margin-bottom:10px">Tüm kullanıcılara gider: uygulamayı açanlar ekranda görür, uygulaması kapalı olanlara telefon bildirimi gelir. Herkesin <b>🔔 Bildirimler</b> listesinde de kalır. "Yönetici" etiketiyle görünür.</p>
@@ -4444,7 +4449,7 @@ function avLoad(m){
   }).catch(() => { AVQ.delete(m); });
 }
 /* Güvenlik: başka oyuncudan gelen ad ve fotoğraf metin değilse ya da görsel adresi değilse ekranı bozmasın */
-const safeImg = v => typeof v === 'string' && /^(https:\/\/|data:image\/(png|jpe?g|webp|gif);base64,)/i.test(v) ? v : '';
+const safeImg = v => typeof v === 'string' && /^(https:\/\/[a-z0-9-]+\.googleusercontent\.com\/|data:image\/(png|jpe?g|webp|gif);base64,)/i.test(v) ? v : '';
 const avOf = (name, photo, cls = '') => {
   name = String(name || '?'); photo = typeof photo === 'string' ? photo : '';
   if (photo === 'none') photo = '';
@@ -4472,13 +4477,13 @@ function startLobby(){
   const { F, db } = FB, col = c => F.collection(db, c);
   const err = e => console.warn('online', e);
   OL.subs.push(F.onSnapshot(F.collection(db, 'users', me.uid, 'friends'), s => {
-    OL.friends = s.docs.map(d => { const f = { id:d.id, ...d.data() }; const un = OL.pres[d.id] && OL.pres[d.id].name; if (un) f.name = un; return f; }).sort((a,b) => String(a.name||'').localeCompare(String(b.name||''), 'tr'));   // v216: güncel isim
+    OL.friends = s.docs.map(d => { const f = { ...d.data(), id:d.id }; const un = OL.pres[d.id] && OL.pres[d.id].name; if (un) f.name = un; return f; }).sort((a,b) => String(a.name||'').localeCompare(String(b.name||''), 'tr'));   // v216: güncel isim
     watchFriendRooms(); renderLobby(); renderFriends(); if (OL.room) renderRoom(); pingOnline(); setTimeout(() => { refreshPres(true); countOnline(); }, 600);
   }, err));
-  OL.subs.push(F.onSnapshot(F.query(col('friendReqs'), F.where('to', '==', me.uid)), s => { OL.inReqs = s.docs.map(d => ({ id:d.id, ...d.data() })).filter(x => !isBlk(x.from)); renderLobby(); renderFriends(); }, err));
-  OL.subs.push(F.onSnapshot(F.query(col('friendReqs'), F.where('from', '==', me.uid)), s => { OL.outReqs = s.docs.map(d => ({ id:d.id, ...d.data() })); renderFriends(); if (OL.room) renderRoom(); }, err));
+  OL.subs.push(F.onSnapshot(F.query(col('friendReqs'), F.where('to', '==', me.uid)), s => { OL.inReqs = s.docs.map(d => ({ ...d.data(), id:d.id })).filter(x => !isBlk(x.from)); renderLobby(); renderFriends(); }, err));
+  OL.subs.push(F.onSnapshot(F.query(col('friendReqs'), F.where('from', '==', me.uid)), s => { OL.outReqs = s.docs.map(d => ({ ...d.data(), id:d.id })); renderFriends(); if (OL.room) renderRoom(); }, err));
   OL.subs.push(F.onSnapshot(F.query(col('invites'), F.where('to', '==', me.uid)), s => {
-    OL.invites = s.docs.map(d => ({ id:d.id, ...d.data() })).filter(x => !isBlk(x.from) && (x.at || 0) > Date.now() - 3 * 3600e3).sort((a,b) => b.at - a.at);
+    OL.invites = s.docs.map(d => ({ ...d.data(), id:d.id })).filter(x => !isBlk(x.from) && (x.at || 0) > Date.now() - 3 * 3600e3).sort((a,b) => b.at - a.at);
     renderLobby();
     const fresh = OL.invites.find(x => x.at > Date.now() - 15e3 && !OL.seen?.has(x.id + x.at));
     OL.seen = OL.seen || new Set(); OL.invites.forEach(x => OL.seen.add(x.id + x.at));
@@ -4492,7 +4497,7 @@ function watchFriendRooms(){
   for (let i = 0; i < ids.length; i += 30) parts.push(ids.slice(i, i + 30));
   const got = {};
   parts.forEach((p, i) => OL.roomSubs.push(F.onSnapshot(F.query(F.collection(db, 'rooms'), F.where('status', '==', 'wait'), F.where('host', 'in', p)), s => {
-    got[i] = s.docs.map(d => ({ id:d.id, ...d.data() })); OL.rooms = Object.values(got).flat(); renderLobby();
+    got[i] = s.docs.map(d => ({ ...d.data(), id:d.id })); OL.rooms = Object.values(got).flat(); renderLobby();
   }, e => console.warn('rooms', e))));
 }
 
@@ -4537,7 +4542,7 @@ async function frSearch(){
   const { F, db } = FB;
   try {
     const s = await F.getDocs(F.query(F.collection(db, 'users'), F.where('unameLower', '>=', q), F.where('unameLower', '<=', q + ''), F.limit(15)));
-    OL.lastRes = s.docs.map(d => ({ id:d.id, ...d.data() })).filter(u => u.id !== me.uid && u.username);
+    OL.lastRes = s.docs.map(d => ({ ...d.data(), id:d.id })).filter(u => u.id !== me.uid && u.username);
   } catch(e){ console.warn(e); OL.lastRes = []; }
   renderFriends();
 }
@@ -4736,7 +4741,7 @@ function admRooms(){
   $('admBody').innerHTML = `<p class="s-note" style="text-align:center;padding:30px 0">Yükleniyor…</p>`;
   if (ADM.roomsUnsub) ADM.roomsUnsub();
   ADM.roomsUnsub = FB.F.onSnapshot(FB.F.query(FB.F.collection(FB.db, 'rooms'), FB.F.where('status', 'in', ['wait', 'play']), FB.F.limit(60)), sn => {
-    ADM.rooms = sn.docs.map(d => ({ id:d.id, ...d.data() })); if (admTab === 'rooms') renderAdmRooms();
+    ADM.rooms = sn.docs.map(d => ({ ...d.data(), id:d.id })); if (admTab === 'rooms') renderAdmRooms();
   }, e => { console.warn(e); $('admBody').innerHTML = '<p class="s-note">Odalar alınamadı.</p>'; });
 }
 function renderAdmRooms(){
@@ -4750,7 +4755,7 @@ function renderAdmRooms(){
       return `<section class="rg rm-card" data-rc="${escH(r.id)}">
         <div class="rg-head"><span class="grow"><b class="rg-name">🎮 ${escH(r.id)}</b><span class="st-chip ${play ? 'p' : 'w'}">${play ? 'Oyunda' : 'Bekliyor'}</span><span class="st-chip">${r.lang === 'az' ? '🇦🇿' : '🇹🇷'} ${t('sec', r.time || 15)}</span></span></div>
         ${play ? `<div class="rg-meta">Tur <b>${r.round || 0}/${r.rounds || '∞'}</b>${r.letter ? ` · harf <b>${escH(r.need || r.letter)}</b>` : ''}${r.turn ? ` · sıra <b>@${escH(pname2(r, r.turn))}</b>` : ''}</div>` : `<div class="rg-meta">Kurucu ${Math.round((now - seenOf(r)) / 60e3)} dk önce görüldü</div>`}
-        <div class="rm-ps">${ps.map(([u, p]) => `<div class="rm-p${play && r.phase === 'turn' && !alive.has(u) ? ' out' : ''}"><span class="grow" data-prof="${escH(u)}"><b>@${escH(p.name || '?')}</b>${u === r.host ? ' 👑' : ''}${roomMuteOf(r, u) ? ' 🔇' : ''}${play ? ` <small>${(r.scores || {})[u] || 0} puan</small>` : ''}</span><button class="abtn no" data-rk="${escH(u)}">At</button></div>`).join('')}</div>
+        <div class="rm-ps">${ps.map(([u, p]) => `<div class="rm-p${play && r.phase === 'turn' && !alive.has(u) ? ' out' : ''}"><span class="grow" data-prof="${escH(u)}"><b>@${escH(p.name || '?')}</b>${u === r.host ? ' 👑' : ''}${roomMuteOf(r, u) ? ' 🔇' : ''}${play ? ` <small>${+(r.scores || {})[u] || 0} puan</small>` : ''}</span><button class="abtn no" data-rk="${escH(u)}">At</button></div>`).join('')}</div>
         <div class="adm-row c2"><button class="abtn" data-rchat>💬 Sohbet</button><button class="abtn no" data-rclose>🗑 Odayı kapat</button></div>
         <div class="rm-chat" ${open.has(r.id) ? '' : 'hidden'}></div></section>`; }).join('') : '<p class="s-note" style="text-align:center;padding:20px 0">Şu an açık oda yok.</p>');
   if ($('rmStale')) $('rmStale').onclick = async () => { for (const r of stale) await FB.F.deleteDoc(FB.F.doc(FB.db, 'rooms', r.id)).catch(() => {}); toast(stale.length + ' oda temizlendi'); };
@@ -4762,7 +4767,7 @@ function renderAdmRooms(){
       try { await FB.F.deleteDoc(FB.F.doc(FB.db, 'rooms', code)); logMod('closeroom', '', '', { room:code }); toast(code + ' kapatıldı'); } catch(_){ toast('Kapatılamadı'); } };
     const ch = sec.querySelector('.rm-chat'), load = async () => {
       try { const sn = await FB.F.getDocs(FB.F.query(FB.F.collection(FB.db, 'rooms', code, 'chat'), FB.F.orderBy('at', 'desc'), FB.F.limit(30)));
-        const L = sn.docs.map(d => ({ id:d.id, ...d.data() })).sort((a, b) => a.at - b.at);
+        const L = sn.docs.map(d => ({ ...d.data(), id:d.id })).sort((a, b) => a.at - b.at);
         ch.innerHTML = L.length ? L.map(m => `<div class="rl-item"><div class="rl-top"><b>@${escH(m.fromName || '?')}</b><a class="del" data-cdel="${escH(m.id)}" data-cby="${escH(m.from)}" data-cbn="${escH(m.fromName || '')}">sil</a></div><p class="rl-txt">${escH(m.text)}</p><small>${fmtT(m.at)}</small></div>`).join('') : '<p class="s-note">Sohbet boş.</p>';
         ch.querySelectorAll('[data-cdel]').forEach(a => a.onclick = async () => { try { await FB.F.deleteDoc(FB.F.doc(FB.db, 'rooms', code, 'chat', a.dataset.cdel)); logMod('delmsg', a.dataset.cby, a.dataset.cbn, { room:code }); a.closest('.rl-item').remove(); } catch(_){ toast('Silinemedi'); } });
       } catch(e){ ch.innerHTML = '<p class="s-note">Sohbet alınamadı.</p>'; } };
@@ -4777,8 +4782,8 @@ document.addEventListener('click', async e => { const a = e.target.closest('[dat
 /* Cezalar */
 async function admPen(){
   loading(); const { F, db } = FB, now = F.Timestamp.fromDate(new Date()); let ban = [], mute = [];
-  try { ban = (await F.getDocs(F.query(F.collection(db, 'users'), F.where('bannedUntil', '>', now), F.limit(100)))).docs.map(d => ({ id:d.id, ...d.data() })); } catch(e){ console.warn(e); }
-  try { mute = (await F.getDocs(F.query(F.collection(db, 'users'), F.where('mutedUntil', '>', now), F.limit(100)))).docs.map(d => ({ id:d.id, ...d.data() })); } catch(e){ console.warn(e); }
+  try { ban = (await F.getDocs(F.query(F.collection(db, 'users'), F.where('bannedUntil', '>', now), F.limit(100)))).docs.map(d => ({ ...d.data(), id:d.id })); } catch(e){ console.warn(e); }
+  try { mute = (await F.getDocs(F.query(F.collection(db, 'users'), F.where('mutedUntil', '>', now), F.limit(100)))).docs.map(d => ({ ...d.data(), id:d.id })); } catch(e){ console.warn(e); }
   if (admTab !== 'pen') return;
   const row = (u, kind) => { const end = kind === 'ban' ? banEnd(u) : muteEnd(u), inf = kind === 'ban' && end >= FOREVER;
     return `<div class="pen-row"><span class="grow" data-prof="${escH(u.id)}"><b>@${escH(u.username || '?')}</b><small>${inf ? 'Kalıcı' : 'Bitiş: ' + new Date(end).toLocaleString(LOC(), { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }) + ' · ' + leftTxt(end) + ' kaldı'}</small></span><button class="abtn ok" data-pen="${kind}" data-u="${escH(u.id)}" data-n="${escH(u.username || '')}">Kaldır</button></div>`; };
@@ -4835,7 +4840,7 @@ $('maintLocal').onclick = () => { maintLocalOk = true; $('maintBox').hidden = tr
 OL.events = [];
 async function loadEvents(){
   if (!FB || !me) return;
-  try { OL.events = (await FB.F.getDocs(FB.F.query(FB.F.collection(FB.db, 'events'), FB.F.orderBy('startAt', 'desc'), FB.F.limit(30)))).docs.map(d => ({ id:d.id, ...d.data() })); } catch(e){ console.warn(e); }
+  try { OL.events = (await FB.F.getDocs(FB.F.query(FB.F.collection(FB.db, 'events'), FB.F.orderBy('startAt', 'desc'), FB.F.limit(30)))).docs.map(d => ({ ...d.data(), id:d.id })); } catch(e){ console.warn(e); }
   renderEvents();
 }
 function evState(e){ const n = Date.now(); return n < e.startAt ? 'soon' : n <= e.endAt ? 'live' : 'past'; }
@@ -4857,7 +4862,7 @@ document.addEventListener('click', ev => { const b = ev.target.closest('[data-ev
 $('evBox').addEventListener('click', e => { if (e.target === $('evBox') || e.target.closest('[data-evx]')) $('evBox').classList.remove('show'); });
 const dtl = ms => { if (!ms) return ''; const d = new Date(ms - new Date().getTimezoneOffset() * 60e3); return d.toISOString().slice(0, 16); };
 async function admEv(edit){
-  loading(); try { ADM.events = (await FB.F.getDocs(FB.F.query(FB.F.collection(FB.db, 'events'), FB.F.orderBy('startAt', 'desc'), FB.F.limit(50)))).docs.map(d => ({ id:d.id, ...d.data() })); } catch(e){ console.warn(e); ADM.events = []; }
+  loading(); try { ADM.events = (await FB.F.getDocs(FB.F.query(FB.F.collection(FB.db, 'events'), FB.F.orderBy('startAt', 'desc'), FB.F.limit(50)))).docs.map(d => ({ ...d.data(), id:d.id })); } catch(e){ console.warn(e); ADM.events = []; }
   if (admTab !== 'ev') return;
   const e = edit ? ADM.events.find(x => x.id === edit) || {} : {};
   $('admBody').innerHTML = box(edit ? '✏️ Etkinliği düzenle' : '➕ Yeni etkinlik / turnuva', `
@@ -4930,12 +4935,12 @@ function watchNt(){
   let first1 = true, first2 = true;
   OL.ntSubs.push(F.onSnapshot(F.query(F.collection(db, 'users', me.uid, 'inbox'), F.orderBy('at', 'desc'), F.limit(40)), s => {
     const prev = new Set(OL.inbox.map(x => x.id));
-    OL.inbox = s.docs.map(d => ({ id:d.id, ...d.data() })).sort((a, b) => b.at - a.at); ntBadges(); if ($('ntBox').classList.contains('show')) renderNt();
+    OL.inbox = s.docs.map(d => ({ ...d.data(), id:d.id })).sort((a, b) => b.at - a.at); ntBadges(); if ($('ntBox').classList.contains('show')) renderNt();
     const fresh = OL.inbox.find(x => !x.read && !prev.has(x.id) && (first1 ? Date.now() - x.at < 7 * 864e5 : true));
     if (fresh) ntPopup('me', fresh); first1 = false;
   }, e => console.warn('inbox', e)));
   OL.ntSubs.push(F.onSnapshot(F.query(F.collection(db, 'announcements'), F.orderBy('at', 'desc'), F.limit(20)), s => {
-    OL.ann = s.docs.map(d => ({ id:d.id, ...d.data() })).sort((a, b) => b.at - a.at); ntBadges(); if ($('ntBox').classList.contains('show')) renderNt();
+    OL.ann = s.docs.map(d => ({ ...d.data(), id:d.id })).sort((a, b) => b.at - a.at); ntBadges(); if ($('ntBox').classList.contains('show')) renderNt();
     const a = OL.ann[0], key = 'iz-ann-pop';
     let shown = 0; try { shown = +localStorage.getItem(key) || 0; } catch(_){}
     if (a && a.by !== me.uid && a.at > shown && a.at > ntSeenAnn() && Date.now() - a.at < 7 * 864e5){ try { localStorage.setItem(key, a.at); } catch(_){} ntPopup('ann', a); }
@@ -5205,7 +5210,7 @@ async function ensureChamp(kind, P){
   }
   return c.exists() ? c.data() : null;
 }
-async function topOf(key, n){ const { F, db } = FB; const s = await F.getDocs(F.query(F.collection(db, 'boards', key, 'u'), F.orderBy('pts', 'desc'), F.limit(n))); return s.docs.map(d => ({ id:d.id, ...d.data() })).sort((a, b) => (b.pts || 0) - (a.pts || 0)).slice(0, n); }
+async function topOf(key, n){ const { F, db } = FB; const s = await F.getDocs(F.query(F.collection(db, 'boards', key, 'u'), F.orderBy('pts', 'desc'), F.limit(n))); return s.docs.map(d => ({ ...d.data(), id:d.id })).sort((a, b) => (b.pts || 0) - (a.pts || 0)).slice(0, n); }
 async function loadChamps(){
   if (!FB || !me || !profile) return; const P = perInfo();
   try { [CH.w, CH.m, CH.lw, CH.lm] = await Promise.all([ensureChamp('w', P.pw), ensureChamp('m', P.pm), topOf(P.w.key, 1).then(a => a[0] || null), topOf(P.m.key, 1).then(a => a[0] || null)]); } catch(e){ console.warn('champs', e); }
@@ -5290,7 +5295,7 @@ async function openCups(uid, nm, mine){
 async function myCupCount(){ const l = await cupsOf(me.uid); if ($('setCupN')) $('setCupN').textContent = l.length || ''; }
 async function admChamp(){
   loading(); const { F, db } = FB, P = perInfo(); let all = [];
-  try { const s = await F.getDocs(F.query(F.collection(db, 'champs'), F.orderBy('end', 'desc'), F.limit(200))); all = s.docs.map(d => ({ id:d.id, ...d.data() })).sort((a, b) => (b.end || 0) - (a.end || 0)); } catch(e){ console.warn(e); }
+  try { const s = await F.getDocs(F.query(F.collection(db, 'champs'), F.orderBy('end', 'desc'), F.limit(200))); all = s.docs.map(d => ({ ...d.data(), id:d.id })).sort((a, b) => (b.end || 0) - (a.end || 0)); } catch(e){ console.warn(e); }
   let tw = [], tm = []; try { [tw, tm] = await Promise.all([topOf(P.w.key, 10), topOf(P.m.key, 10)]); } catch(_){}
   if (admTab !== 'champ') return;
   const cnt = {}; all.forEach(x => { const c = cnt[x.uid] = cnt[x.uid] || { name:x.name, w:0, m:0 }; c[x.kind]++; });
@@ -5431,7 +5436,7 @@ async function loadRepCount(){ if (!$('repCnt')) return; try { const c = await F
 const RR = { abuse:'Küfür / hakaret', photo:'Uygunsuz fotoğraf', spam:'Spam / rahatsız etme', cheat:'Hile', other:'Diğer' };
 async function admRep(){
   loading(); const { F, db } = FB; let rows = [];
-  try { const sn = await F.getDocs(F.query(F.collection(db, 'reports'), F.orderBy('at', 'desc'), F.limit(400))); rows = sn.docs.map(d => ({ id:d.id, ...d.data() })); }
+  try { const sn = await F.getDocs(F.query(F.collection(db, 'reports'), F.orderBy('at', 'desc'), F.limit(400))); rows = sn.docs.map(d => ({ ...d.data(), id:d.id })); }
   catch(e){ console.warn(e); $('admBody').innerHTML = `<p class="s-note">Şikayetler alınamadı.</p>`; return; }
   if (admTab !== 'rep') return;
   const M30 = Date.now() - 30 * 864e5, G = new Map();
@@ -5636,7 +5641,7 @@ const roomAlive = r => Math.max(r.hostSeen || 0, r.turnAt || 0, r.startAt || 0) 
 async function loadAllRooms(){
   if (!FB || !me || !isOpen('onlinePage') || document.hidden) return;
   try { const s = await FB.F.getDocs(FB.F.query(FB.F.collection(FB.db, 'rooms'), FB.F.where('status', 'in', ['wait', 'play']), FB.F.limit(60)));
-    OL.allRooms = s.docs.map(d => ({ id:d.id, ...d.data() })).filter(roomAlive); } catch(e){ console.warn('allrooms', e); return; }
+    OL.allRooms = s.docs.map(d => ({ ...d.data(), id:d.id })).filter(roomAlive); } catch(e){ console.warn('allrooms', e); return; }
   renderNow();
 }
 function renderNow(){
@@ -5662,7 +5667,7 @@ async function loadLobby(force){
   if (!force && Date.now() - (OL.lobT || 0) < 30e3) return; OL.lobT = Date.now();
   try { const s = await FB.F.getDocs(FB.F.query(FB.F.collection(FB.db, 'users'), FB.F.where('lastSeen', '>', Date.now() - 150e3), FB.F.limit(40)));
     const fr = fid(), now = Date.now();
-    OL.lobby = s.docs.map(d => ({ id:d.id, ...d.data() })).filter(u => u.id !== me.uid && u.username && !u.invFriendsOnly && !isBlk(u.id) && !fr.has(u.id) && !(u.inRoom && (u.inRoomAt || 0) > now - 3 * 60e3) && !(u.bannedUntil && (u.bannedUntil.toMillis ? u.bannedUntil.toMillis() : u.bannedUntil) > now));
+    OL.lobby = s.docs.map(d => ({ ...d.data(), id:d.id })).filter(u => u.id !== me.uid && u.username && !u.invFriendsOnly && !isBlk(u.id) && !fr.has(u.id) && !(u.inRoom && (u.inRoomAt || 0) > now - 3 * 60e3) && !(u.bannedUntil && (u.bannedUntil.toMillis ? u.bannedUntil.toMillis() : u.bannedUntil) > now));
   } catch(e){ console.warn('lobby', e); OL.lobby = []; }
   if (OL.room) invRefresh();
 }
@@ -6150,7 +6155,7 @@ function renderGame(){
   if (isTeam(r)){ const curU = r.phase === 'turn' ? r.turn : r.phase === 'spin' ? r.spinner : null, ct = curU ? teamOf(r, curU) : 'a', tt = ct === 'b' ? ['b', 'a'] : ['a', 'b'];
     shown = []; tt.forEach(t => { const ms = order.filter(u => teamOf(r, u) === t), ci = ms.indexOf(curU); shown.push('#' + t); (ci > 0 ? ms.slice(ci).concat(ms.slice(0, ci)) : ms).forEach(u => shown.push(u)); }); }
   { const psH = shown.map((u, k) => { if (u[0] === '#'){ const t = u.slice(1); return `<span class="og-th t-${t}"><b>${escH(teamLbl(r, t))}</b><i>${teamTot(r, t)}</i></span>`; } const p = r.players[u], out = r.phase === 'turn' && !alive.has(u), cur = (r.phase === 'turn' && r.turn === u) || (r.phase === 'spin' && r.spinner === u);
-    return `<span class="og-p${cur ? ' cur' : ''}${out ? ' out' : ''}"${many ? ` style="z-index:${20 - k}"` : ''}>${avOf(p.name, p.photo)}<b ${u !== me.uid ? `data-prof="${escH(u)}"` : `data-badge="${escH(u)}"`}>${u === r.host ? '👑 ' : ''}${u === me.uid ? escH(youL) : escH(p.name)}</b><i>${(r.scores || {})[u] || 0}</i>${r.host === me.uid && u !== me.uid && !many ? `<button class="og-kick" data-gk="${escH(u)}" aria-label="${ot('kick')}">✕</button>` : ''}</span>`; }).join('') + (more ? `<span class="og-p og-more" style="z-index:1"><b>+${more}</b></span>` : '');   // v199: oyuncu listesi sadece değişince yeniden çizilir (fotoğraf her saniye yeniden yüklenip yanıp sönmesin)
+    return `<span class="og-p${cur ? ' cur' : ''}${out ? ' out' : ''}"${many ? ` style="z-index:${20 - k}"` : ''}>${avOf(p.name, p.photo)}<b ${u !== me.uid ? `data-prof="${escH(u)}"` : `data-badge="${escH(u)}"`}>${u === r.host ? '👑 ' : ''}${u === me.uid ? escH(youL) : escH(p.name)}</b><i>${+(r.scores || {})[u] || 0}</i>${r.host === me.uid && u !== me.uid && !many ? `<button class="og-kick" data-gk="${escH(u)}" aria-label="${ot('kick')}">✕</button>` : ''}</span>`; }).join('') + (more ? `<span class="og-p og-more" style="z-index:1"><b>+${more}</b></span>` : '');   // v199: oyuncu listesi sadece değişince yeniden çizilir (fotoğraf her saniye yeniden yüklenip yanıp sönmesin)
     const pse = $('ogPs'); if (pse._h !== psH){ pse._h = psH; pcolFix(pse, () => { pse.innerHTML = psH; }); } }
   const names = r.names || [];
   const ogLH = names.map(n => n.s === 'out'
@@ -6195,10 +6200,10 @@ function renderGame(){
     if (isTeam(r)){ const A = teamTot(r, 'a'), B = teamTot(r, 'b'), w = A === B ? '' : A > B ? 'a' : 'b', sc = r.scores || {};
       const col = (t, T) => { const ms = rank.filter(u => teamOf(r, u) === t);
         return `<div class="tcol t-${t}${w === t ? ' win' : ''}"><div class="tch"><span class="ti">${TEAM_IC[t]}</span><b>${escH(teamName(r, t))}</b><i>${T}</i></div>${w === t ? `<div class="twon">🏆 ${escH(ot('tWonG', teamName(r, t)).replace(/^🏆\s*/, ''))}</div>` : ''}
-          ${ms.map(u => `<div class="tpl"><span>@${escH(pname2(r, u))}</span><i>${sc[u] || 0}</i></div>`).join('')}</div>`; };
+          ${ms.map(u => `<div class="tpl"><span>@${escH(pname2(r, u))}</span><i>${+sc[u] || 0}</i></div>`).join('')}</div>`; };
       endC = `<div class="og-end og-tend2"><b>🏁 ${ot('ogEnd')}</b><div class="tw2">${w ? '🏆 ' + escH(ot('tWonG', teamLbl(r, w)).replace(/^🏆\s*/, '')) : escH(ot('tTie'))}</div><div class="tcols">${col('a', A)}${col('b', B)}</div></div>`;
     } else
-    endC = `<div class="og-end"><b>🏁 ${ot('ogEnd')}</b>${tH}${rank.map((u, i) => `<div class="og-rank"><span>${['🥇','🥈','🥉'][i] || (i + 1) + '.'}</span><b>@${escH(pname2(r, u))}</b>${isTeam(r) ? `<small class="t-tag t-${teamOf(r, u)}">${TEAM_IC[teamOf(r, u)]}</small>` : ''}<i>${(r.scores || {})[u] || 0} ${ot('pts')}</i></div>`).join('')}</div>`;
+    endC = `<div class="og-end"><b>🏁 ${ot('ogEnd')}</b>${tH}${rank.map((u, i) => `<div class="og-rank"><span>${['🥇','🥈','🥉'][i] || (i + 1) + '.'}</span><b>@${escH(pname2(r, u))}</b>${isTeam(r) ? `<small class="t-tag t-${teamOf(r, u)}">${TEAM_IC[teamOf(r, u)]}</small>` : ''}<i>${+(r.scores || {})[u] || 0} ${ot('pts')}</i></div>`).join('')}</div>`;
     const endA = (r.host === me.uid ? `<button class="btn mic" id="ogAgain">🔁 ${ot('ogAgain')}</button>` : `<p class="s-note" style="text-align:center">${ot('ogWaitAgain', pname2(r, r.host))}</p>`)
       + `<button class="btn ghost sm" id="ogShare" style="margin-top:8px">📤 ${ot('ogShare')}</button>`;
     st = `<span class="og-pill og-endp" id="ogEndPill" role="button">🏁 ${ot('ogEnd')} · ${ot('endSee')}</span>`; acts = ogRow(true);
@@ -6285,6 +6290,9 @@ async function pushSupported(){ try { return !!(FB && FB.M && 'Notification' in 
 async function pushToken(){
   if (!me || !(await pushSupported())) return;
   try {
+    if (dropPush.run) await Promise.race([dropPush.run, new Promise(r => setTimeout(r, 5000))]);
+    let drop = ''; try { drop = localStorage.getItem('iz-push-drop') || ''; } catch(_){}
+    if (drop){ await killTok(); try { localStorage.removeItem('iz-push-tok'); } catch(_){} }   // önceki hesabın kaydı iptal edilemezse hata verir, yenisi yazılmaz
     const reg = await navigator.serviceWorker.ready;
     const tok = await FB.M.getToken(FB.M.getMessaging(FB.app), { serviceWorkerRegistration:reg });
     if (!tok) return;
@@ -6296,11 +6304,14 @@ async function pushToken(){
   } catch(e){ console.warn('push token', e); plog('⚠️ bildirim kaydı yapılamadı: ' + (e && e.message || e)); }
 }
 /* Çıkışta bu telefonun bildirim kaydını sil: eski hesabın mesajları bu telefona gelmesin (internet yoksa çıkış beklemez) */
+async function killTok(){ await FB.M.deleteToken(FB.M.getMessaging(FB.app)); try { localStorage.removeItem('iz-push-drop'); } catch(_){} }
 async function dropPush(){
   let tok = ''; try { tok = localStorage.getItem('iz-push-tok') || ''; } catch(_){}
   if (!tok || !me) return;
-  const go = async () => { await FB.F.deleteDoc(FB.F.doc(FB.db, 'users', me.uid, 'tokens', tok)); try { localStorage.removeItem('iz-push-tok'); } catch(_){} };
-  await Promise.race([Promise.allSettled([go(), (async () => { if (FB.M && FB.M.deleteToken) await FB.M.deleteToken(FB.M.getMessaging(FB.app)); })()]), new Promise(r => setTimeout(r, 4000))]);
+  try { localStorage.setItem('iz-push-drop', '1'); } catch(_){}   // iptal bitene kadar bu telefona yeni kayıt yazılmaz (internetsiz çıkış)
+  const uid = me.uid, go = async () => { await FB.F.deleteDoc(FB.F.doc(FB.db, 'users', uid, 'tokens', tok)); try { if (localStorage.getItem('iz-push-tok') === tok) localStorage.removeItem('iz-push-tok'); } catch(_){} };
+  dropPush.run = Promise.allSettled([go(), killTok()]);
+  await Promise.race([dropPush.run, new Promise(r => setTimeout(r, 4000))]);
 }
 async function pushInit(){
   const show = 'Notification' in window && me && profile && Notification.permission !== 'granted';
@@ -6463,10 +6474,11 @@ $('delGo').onclick = async () => {
     // Her kayıt tek başına silinir: birine izin çıkmazsa ötekiler ve hesap silme durmaz
     const soft = ref => F.deleteDoc(ref).then(() => 1, e => { console.warn('silinemedi', ref.path, e && e.code); return 0; });
     const softQ = async q => { try { await Promise.all((await F.getDocs(q)).docs.map(d => soft(d.ref))); } catch(e){ console.warn('silme sorgusu', e && e.code); } };
+    const wl = await F.getDocs(F.query(F.collection(db, 'users', uid, 'wall'), F.where('from', '==', uid))).then(q => q.docs.map(d => d.id), () => []);   // aynı yazı arkadaş duvarlarında aynı kimlikle durur
     await Promise.all([ softQ(F.collection(db, 'users', uid, 'inbox')), softQ(F.collection(db, 'users', uid, 'wall')),
       ...['champs', 'feedback', 'suggestions', 'reports'].map(c => softQ(F.query(F.collection(db, c), F.where('uid', '==', uid)))),
       softQ(F.query(F.collection(db, 'global'), F.where('from', '==', uid))),
-      ...fr.docs.map(d => softQ(F.query(F.collection(db, 'users', d.id, 'wall'), F.where('from', '==', uid)))),
+      ...fr.docs.flatMap(d => [softQ(F.query(F.collection(db, 'users', d.id, 'wall'), F.where('from', '==', uid))), ...wl.map(w => soft(F.doc(db, 'users', d.id, 'wall', w)))]),
       ...oldBoardKeys(profile && profile.createdAt).map(k => soft(F.doc(db, 'boards', k, 'u', uid))) ]);
     for (const fld of ['from', 'to']){ const q = await F.getDocs(F.query(F.collection(db, 'friendReqs'), F.where(fld, '==', uid))); q.forEach(d => ops.push(d.ref)); }
     for (const fld of ['from', 'to']){ const q = await F.getDocs(F.query(F.collection(db, 'invites'), F.where(fld, '==', uid))); q.forEach(d => ops.push(d.ref)); }
@@ -6490,7 +6502,7 @@ function watchMyFb(){
   if (myFbUnsub){ myFbUnsub(); myFbUnsub = null; }
   if (!FB || !me){ $('fbMine').innerHTML = ''; return; }
   myFbUnsub = FB.F.onSnapshot(FB.F.query(FB.F.collection(FB.db, 'feedback'), FB.F.where('uid', '==', me.uid)), s => {
-    const rows = s.docs.map(d => ({ id:d.id, ...d.data() })).sort((a, b) => ((b.createdAt && b.createdAt.toMillis && b.createdAt.toMillis()) || 0) - ((a.createdAt && a.createdAt.toMillis && a.createdAt.toMillis()) || 0)).slice(0, 5);
+    const rows = s.docs.map(d => ({ ...d.data(), id:d.id })).sort((a, b) => ((b.createdAt && b.createdAt.toMillis && b.createdAt.toMillis()) || 0) - ((a.createdAt && a.createdAt.toMillis && a.createdAt.toMillis()) || 0)).slice(0, 5);
     OL.fbRows = rows; renderMyFb();
   }, e => console.warn('myfb', e));
 }
@@ -6504,9 +6516,13 @@ function renderMyFb(){
 }
 /* ===================== MESAJLAŞMA ===================== */
 const EMOJI = ['😀','😂','🤣','😍','😎','🤔','😮','😢','😡','👍','👏','🙏','❤️','🔥','🎉','💯','👋','✅'];
-/* Güvenlik: tarihi bozuk ya da ileri olan kayıt listeyi kilitlemesin, dev metin telefonu yormasın */
-const okAt = x => typeof x.at === 'number' && x.at > 0 && x.at < Date.now() + 24 * 3600e3;   // telefon saati şaşan oyuncunun mesajı kaybolmasın diye pay geniş
-const cutMsg = x => { if (x.text != null) x.text = String(x.text).slice(0, 1000); return x; };
+/* Güvenlik: ileri tarihli kayıt okundu işaretini kilitlemesin, dev metin telefonu yormasın. Mesaj gizlenmez; saati şaşan telefonun yazdığı da görünür */
+const FIRST = new Map();
+const cutMsg = x => {
+  if (x.text != null) x.text = String(x.text).slice(0, 1000);
+  x._at = Number.isFinite(x.at) ? x.at : 0; x.at = x._at;
+  if (x._at > Date.now()){ if (!FIRST.has(x.id)) FIRST.set(x.id, Date.now()); x.at = FIRST.get(x.id); }
+  return x; };
 const MSG = { all:[], dm:[], wall:[], tab:'dm', peer:null, thUnsub:null, th:[], rc:[], rcUnsub:null, rcSeen:0, rcOpen:false };
 const pairId = (a, b) => [a, b].sort().join('_');
 const fmtT = ms => { if (!ms) return ''; const d = new Date(ms), n = new Date(); const same = d.toDateString() === n.toDateString();
@@ -6538,15 +6554,15 @@ document.addEventListener('submit', e => {
 function startMsgs(){
   const { F, db } = FB;
   OL.subs.push(F.onSnapshot(F.query(F.collection(db, 'dms'), F.where('members', 'array-contains', me.uid)), s => {
-    MSG.dm = s.docs.map(d => ({ id:d.id, ...d.data() })).filter(x => x.last && !(x.members || []).some(isBlk)).sort((a, b) => (b.last.at || 0) - (a.last.at || 0)); msgBadges();
+    MSG.dm = s.docs.map(d => ({ ...d.data(), id:d.id })).filter(x => x.last && !(x.members || []).some(isBlk)).sort((a, b) => (b.last.at || 0) - (a.last.at || 0)); msgBadges();
     if (isOpen('msgPage') && MSG.tab === 'dm') renderMsg();
   }, e => console.warn('dms', e)));
   OL.subs.push(F.onSnapshot(F.query(F.collection(db, 'users', me.uid, 'wall'), F.orderBy('at', 'desc'), F.limit(60)), s => {
-    MSG.wall = s.docs.map(d => cutMsg({ id:d.id, ...d.data() })).filter(x => okAt(x) && !isBlk(x.from)).sort((a, b) => b.at - a.at); msgBadges();
+    MSG.wall = s.docs.map(d => cutMsg({ ...d.data(), id:d.id })).filter(x => !isBlk(x.from)).sort((a, b) => b._at - a._at); msgBadges();
     if (isOpen('msgPage') && MSG.tab === 'wall'){ renderMsg(); markWallRead(); }
   }, e => console.warn('wall', e)));
   OL.subs.push(F.onSnapshot(F.query(F.collection(db, 'global'), F.orderBy('at', 'desc'), F.limit(80)), s => {
-    MSG.all = s.docs.map(d => cutMsg({ id:d.id, ...d.data() })).filter(x => okAt(x) && !isBlk(x.from)).sort((a, b) => a.at - b.at); msgBadges();
+    MSG.all = s.docs.map(d => cutMsg({ ...d.data(), id:d.id })).filter(x => !isBlk(x.from)).sort((a, b) => a._at - b._at); msgBadges();
     if (isOpen('msgPage') && MSG.tab === 'all'){ renderAll(); markAllRead(); }
   }, e => console.warn('global', e)));
 }
@@ -6709,9 +6725,9 @@ function openChat(uid){
   const { F, db } = FB, pid = pairId(me.uid, uid);
   MSG.rdW = 0;
   MSG.thUnsub = F.onSnapshot(F.query(F.collection(db, 'dms', pid, 'msgs'), F.orderBy('at', 'desc'), F.limit(80)), { includeMetadataChanges:true }, s => {
-    MSG.th = s.docs.map(d => cutMsg({ id:d.id, ...d.data(), _p:d.metadata.hasPendingWrites })).filter(okAt).sort((a, b) => a.at - b.at); renderThread();
+    MSG.th = s.docs.map(d => cutMsg({ ...d.data(), id:d.id, _p:d.metadata.hasPendingWrites })).sort((a, b) => a._at - b._at); renderThread();
     // v210: okundu bilgisi sadece yeni mesaj gelince yazılır; değer en az son mesajın zamanı olur (telefon saatleri farklı olsa da mavi tik şaşmaz)
-    const lastAt = MSG.th.length ? MSG.th[MSG.th.length - 1].at : 0;
+    const lastAt = MSG.th.length ? MSG.th[MSG.th.length - 1]._at : 0;
     if (isOpen('chatPage') && !document.hidden && (lastAt > (MSG.rdW || 0) || !MSG.rdW)){ MSG.rdW = Math.max(1, lastAt);
       F.setDoc(F.doc(db, 'dms', pid), { members:[me.uid, uid].sort(), read:{ [me.uid]:Math.max(Date.now(), lastAt) }, dlv:{ [me.uid]:Math.max(Date.now(), lastAt) } }, { merge:true }).catch(() => {}); }
   }, e => { console.warn('thread', e); renderThread(); });
@@ -6747,7 +6763,7 @@ function startRoomChat(code){
   stopRoomChat(); MSG.rc = []; MSG.rcSeen = Date.now();
   const { F, db } = FB;
   MSG.rcUnsub = F.onSnapshot(F.query(F.collection(db, 'rooms', code, 'chat'), F.orderBy('at', 'desc'), F.limit(60)), s => {
-    MSG.rc = s.docs.map(d => ({ id:d.id, ...d.data() })).filter(x => !isBlk(x.from)).sort((a, b) => a.at - b.at); renderRoomChat();
+    MSG.rc = s.docs.map(d => ({ ...d.data(), id:d.id })).filter(x => !isBlk(x.from)).sort((a, b) => a.at - b.at); renderRoomChat();
   }, e => console.warn('roomchat', e));
   renderRoomChat();
 }
@@ -6849,16 +6865,16 @@ async function loadFbCount(){
 async function admFb(){
   loading();
   const { F, db } = FB; let rows = [];
-  try { const s = await F.getDocs(F.query(F.collection(db, 'feedback'), F.orderBy('createdAt', 'desc'), F.limit(60))); rows = s.docs.map(d => ({ id:d.id, ...d.data() })); }
+  try { const s = await F.getDocs(F.query(F.collection(db, 'feedback'), F.orderBy('createdAt', 'desc'), F.limit(60))); rows = s.docs.map(d => ({ ...d.data(), id:d.id })); }
   catch(e){ console.warn(e); $('admBody').innerHTML = `<p class="s-note">Bildirimler alınamadı.</p>`; return; }
   if (admTab !== 'fb') return;
   const nNew = rows.filter(r => r.status === 'new').length; $('fbCnt').textContent = nNew || '';
   const list = fbFilter === 'new' ? rows.filter(r => r.status === 'new') : rows;
   $('admBody').innerHTML = `<div class="seg" id="fbSeg" style="margin-bottom:12px"><button data-v="new" class="${fbFilter==='new'?'on':''}">Yeni (${nNew})</button><button data-v="all" class="${fbFilter==='all'?'on':''}">Tümü (${rows.length})</button></div>` +
     (list.length ? list.map(r => { const d = r.createdAt && r.createdAt.toDate ? r.createdAt.toDate().toLocaleString(LOC(), { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }) : '';
-      return `<div class="fbi${r.status === 'new' ? ' new' : ''}" data-id="${r.id}"><div class="hd"><span class="grow"><b>@${escH(r.uname)}</b><small>${d}${r.status === 'new' ? ' · 🟢 yeni' : ' · okundu'}</small></span>
+      return `<div class="fbi${r.status === 'new' ? ' new' : ''}" data-id="${escH(r.id)}"><div class="hd"><span class="grow"><b>@${escH(r.uname)}</b><small>${d}${r.status === 'new' ? ' · 🟢 yeni' : ' · okundu'}</small></span>
         ${r.status === 'new' ? '<button class="abtn ok" data-read="1">✓ Okundu</button>' : '<button class="abtn" data-unread="1">Yeni yap</button>'}<button class="abtn no" data-del="1">Sil</button></div>
-        ${r.text ? `<p>${escH(r.text)}</p>` : ''}${(r.imgs || []).length ? `<div class="pics">${r.imgs.map(u => `<img src="${escH(u)}" alt="">`).join('')}</div>` : ''}
+        ${r.text ? `<p>${escH(r.text)}</p>` : ''}${(r.imgs || []).length ? `<div class="pics">${r.imgs.map(u => `<img src="${escH(safeImg(u))}" alt="">`).join('')}</div>` : ''}
         ${r.reply ? `<div class="rp"><small style="color:var(--muted)">💬 Cevabın${r.replySeen ? ' · görüldü ✓' : ''}</small><br>${escH(r.reply)}</div>` : ''}
         <div class="ainput"><input placeholder="${r.reply ? 'Cevabı değiştir…' : 'Cevap yaz…'}" maxlength="1000"><button class="abtn ok" data-reply="1">Gönder</button></div></div>`; }).join('')
       : `<p class="s-note" style="text-align:center;padding:20px">${fbFilter === 'new' ? 'Yeni bildirim yok.' : 'Hiç bildirim yok.'}</p>`);
@@ -7004,7 +7020,7 @@ function avHtml(){
   return me && profile && profile.username ? `<span class="av-ed" data-phpick role="button" tabindex="0" aria-label="${escH(ot('phT'))}">${av}<i class="cam">📷</i></span>` : av;
 }
 function renderAcct(){
-  if (ACC_LOAD && ACC && (!fbReady || (me && !(profile && profile.username)))){ if (ACC.html && $('acctCard').innerHTML !== ACC.html) $('acctCard').innerHTML = ACC.html; return; }
+  if (ACC_LOAD && ACC && (!fbReady || (me && !(profile && profile.username)))){ if (ACC.name && !$('acctCard').querySelector('.who')) $('acctCard').innerHTML = accView(ACC); return; }
   const esc = x => String(x || '').replace(/</g,'&lt;');
   let home, set;
   if (me && profile && profile.username){
@@ -7029,7 +7045,7 @@ function renderAcct(){
     set = `<div class="acct">${who}</div><div class="row"><button class="btn spin sm" id="setSign">${t('signIn')}</button></div><div class="menu"><button class="mrow" id="setShare"><span class="mi" style="--mc:#1f6fd1">📤</span><span class="mt">${t('shareApp')}<small>${t('shareMenuS')}</small></span><span class="chev">›</span></button></div>`;
   }
   $('acctCard').innerHTML = home; $('setAcct').innerHTML = set; try { renderInst(); } catch(_){}
-  try { if (me && profile && profile.username){ ACC = { uid:me.uid, html:home, admin:isAdminUser }; localStorage.setItem('iz-acct', JSON.stringify(ACC)); } else if (!me && fbReady){ ACC = null; localStorage.removeItem('iz-acct'); } } catch(_){}
+  try { if (me && profile && profile.username){ ACC = { uid:me.uid, name:profile.username, photo:avUrl(myPhoto()), admin:isAdminUser }; localStorage.setItem('iz-acct2', JSON.stringify(ACC)); } else if (!me && fbReady){ ACC = null; localStorage.removeItem('iz-acct2'); } } catch(_){}
   if ($('homeBell')) $('homeBell').hidden = !(me && profile && profile.username);
   const on = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
   on('setAdmin', () => openAdmin()); on('setMsgs', () => openMsgs()); if (typeof msgBadges === 'function' && me) setTimeout(msgBadges, 0); on('setDel', () => openDel()); on('setPv', () => openPv()); on('setNt', () => openNt()); if (typeof ntBadges === 'function') setTimeout(ntBadges, 0); on('setCups', () => openCups(me.uid, profile.username, true)); if (me && profile) myCupCount(); on('setFriends', () => openFriends()); on('setShare', () => shareApp()); on('homeSign', () => openAuth()); on('setSign', () => openAuth());

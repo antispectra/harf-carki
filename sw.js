@@ -34,7 +34,8 @@ async function appFetch(req, u){
   const cfg = await updCfg(), net = cfg.auto && (cfg.net === 'all' || onWifi()), app = await caches.open(APPC), k = keyOf(req, u);
   if (!net){ const hit = await app.match(k, { ignoreSearch:true }); if (hit) return hit; }
   try { const r = await fetch(u.href, { cache:'no-cache', credentials:'same-origin' }); if (r.ok){ const c1 = r.clone(), c2 = r.clone(); app.put(k, c1); caches.open(C).then(c => c.put(req, c2)); return r; }
-    return (await app.match(k, { ignoreSearch:true })) || r; }   // sunucu hata verirse telefondaki sağlam kopya açılır
+    if (r.status < 500) return r;
+    return (await app.match(k, { ignoreSearch:true })) || (k === './index.html' && await caches.match(k)) || r; }   // sunucu hata verirse telefondaki sağlam kopya açılır
   catch(_){ return (await app.match(k, { ignoreSearch:true })) || (await caches.match(req)) || caches.match('./index.html'); }
 }
 async function updApply(){ const app = await caches.open(APPC);

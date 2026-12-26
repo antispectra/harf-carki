@@ -9,7 +9,7 @@
         android:label="Harf Çarkı"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
         <meta-data android:name="asset_statements" android:resource="@string/asset_statements" />
@@ -41,6 +41,10 @@
             android:exported="false">
             <meta-data android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL" android:value="https://harfcarki.github.io/" />
         </activity>
+
+        <!-- Oyunun içinden bildirim izni istenince açılan ekran -->
+        <activity android:name="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity"
+            android:exported="false" />
 
         <service android:name="com.google.androidbrowserhelper.trusted.DelegationService"
             android:enabled="true" android:exported="true">

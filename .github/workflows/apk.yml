@@ -33,10 +33,10 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/hc.jks"
       - run: cp android/app/build/outputs/apk/telefon/release/app-telefon-release.apk HarfCarki.apk
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: android
-          name: Harf Çarkı Android
-          body: "Android için Harf Çarkı uygulaması. HarfCarki.apk dosyasını indirip kurun."
-          files: HarfCarki.apk
-          make_latest: true
+      # Dış eklenti yerine GitHub'ın kendi aracı: yayın izni üçüncü tarafa verilmez
+      - name: Sürüm sayfasına koy
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release view android >/dev/null 2>&1 || gh release create android --title "Harf Çarkı Android" --notes "Android için Harf Çarkı uygulaması. HarfCarki.apk dosyasını indirip kurun."
+          gh release upload android HarfCarki.apk --clobber
+          gh release edit android --latest
