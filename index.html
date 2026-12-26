@@ -5146,6 +5146,12 @@ const trtNow = () => new Date(Date.now() + TZ);
 function wkKey(d){ const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())); const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day);
   const y0 = Date.UTC(t.getUTCFullYear(), 0, 1); return 'w' + t.getUTCFullYear() + '-' + String(Math.ceil(((t - y0) / 864e5 + 1) / 7)).padStart(2, '0'); }
 const moKey = d => 'm' + d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0');
+/* Hesabın açıldığı günden bugüne bütün hafta ve ay sıralamalarının anahtarları (hesap silmede kullanılır; en çok 2 yıl) */
+function oldBoardKeys(created){
+  const now = trtNow(), ms = created && created.toMillis ? created.toMillis() : +created || 0, from = Math.max(ms - 8 * 864e5, Date.now() - 740 * 864e5), K = new Set();
+  for (let d = +now; d > from; d -= 864e5){ const x = new Date(d); K.add(wkKey(x)); K.add(moKey(x)); }
+  return [...K];
+}
 function perInfo(){
   const d = trtNow(), y = d.getUTCFullYear(), m = d.getUTCMonth(), dd = d.getUTCDate(), dw = (d.getUTCDay() + 6) % 7;
   const wS = Date.UTC(y, m, dd - dw) - TZ, mS = Date.UTC(y, m, 1) - TZ, pmS = Date.UTC(y, m - 1, 1) - TZ;
@@ -6443,7 +6449,6 @@ $('delGo').onclick = async () => {
     fr.forEach(d => { ops.push(F.doc(db, 'users', uid, 'friends', d.id)); ops.push(F.doc(db, 'users', d.id, 'friends', uid)); });
     const tk = await F.getDocs(F.collection(db, 'users', uid, 'tokens')); tk.forEach(d => ops.push(d.ref));
     const bl = await F.getDocs(F.collection(db, 'users', uid, 'blocked')); bl.forEach(d => ops.push(d.ref));
-    try { (await F.getDocs(F.collection(db, 'users', uid, 'inbox'))).forEach(d => ops.push(d.ref)); } catch(_){}
     ops.push(F.doc(db, 'avatars', uid));
     // v227: özel mesajlar karşı tarafta da silinir ("herkesten sil" ile aynı yol). Biri silinemezse hesap silme durmaz.
     try {
@@ -6452,11 +6457,17 @@ $('delGo').onclick = async () => {
         for (let i = 0; i < ms.length; i += 400){ const b = F.writeBatch(db);
           ms.slice(i, i + 400).forEach(d => b.update(d.ref, { del:true, text:'', audio:F.deleteField(), img:F.deleteField(), loc:F.deleteField(), rep:F.deleteField(), rx:F.deleteField() })); await b.commit(); }
         if ((c.data().last || {}).from === uid) await F.setDoc(c.ref, { members:c.data().members, last:{ t:'🚫 ' + dmx('deleted'), from:uid, at:c.data().last.at || Date.now() } }, { merge:true });
+        await F.updateDoc(c.ref, new F.FieldPath('names', uid), F.deleteField(), new F.FieldPath('photos', uid), F.deleteField()).catch(e => console.warn('sohbet adı', e && e.code));
       } catch(e){ console.warn('özel mesaj silme', c.id, e); }
     } catch(e){ console.warn('özel mesaj silme', e); }
-    try { const P = perInfo(); ops.push(F.doc(db, 'boards', P.w.key, 'u', uid), F.doc(db, 'boards', P.m.key, 'u', uid));
-      (await F.getDocs(F.query(F.collection(db, 'champs'), F.where('uid', '==', uid)))).forEach(d => ops.push(d.ref));
-      (await F.getDocs(F.query(F.collection(db, 'global'), F.where('from', '==', uid)))).forEach(d => ops.push(d.ref)); } catch(e){ console.warn(e); }
+    // Her kayıt tek başına silinir: birine izin çıkmazsa ötekiler ve hesap silme durmaz
+    const soft = ref => F.deleteDoc(ref).then(() => 1, e => { console.warn('silinemedi', ref.path, e && e.code); return 0; });
+    const softQ = async q => { try { await Promise.all((await F.getDocs(q)).docs.map(d => soft(d.ref))); } catch(e){ console.warn('silme sorgusu', e && e.code); } };
+    await Promise.all([ softQ(F.collection(db, 'users', uid, 'inbox')), softQ(F.collection(db, 'users', uid, 'wall')),
+      ...['champs', 'feedback', 'suggestions', 'reports'].map(c => softQ(F.query(F.collection(db, c), F.where('uid', '==', uid)))),
+      softQ(F.query(F.collection(db, 'global'), F.where('from', '==', uid))),
+      ...fr.docs.map(d => softQ(F.query(F.collection(db, 'users', d.id, 'wall'), F.where('from', '==', uid)))),
+      ...oldBoardKeys(profile && profile.createdAt).map(k => soft(F.doc(db, 'boards', k, 'u', uid))) ]);
     for (const fld of ['from', 'to']){ const q = await F.getDocs(F.query(F.collection(db, 'friendReqs'), F.where(fld, '==', uid))); q.forEach(d => ops.push(d.ref)); }
     for (const fld of ['from', 'to']){ const q = await F.getDocs(F.query(F.collection(db, 'invites'), F.where(fld, '==', uid))); q.forEach(d => ops.push(d.ref)); }
     if (profile && profile.unameLower) ops.push(F.doc(db, 'usernames', profile.unameLower));
