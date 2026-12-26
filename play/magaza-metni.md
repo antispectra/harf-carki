@@ -1,6 +1,6 @@
 # Harf Çarkı: Google Play mağaza metni
 
-Durum: Kamil'in onayını bekliyor. Varsayılan dil Türkçe (tr-TR). Oyun Türkçe ve Azerbaycan Türkçesidir; İngilizce metin bunu söyler.
+Durum: Kamil onayladı (26 Aralık 2026). Varsayılan dil Türkçe (tr-TR). Oyun Türkçe ve Azerbaycan Türkçesidir; İngilizce metin bunu söyler.
 
 ## Türkçe
 **Uygulama adı (en çok 30):** Harf Çarkı: İsim Oyunu
