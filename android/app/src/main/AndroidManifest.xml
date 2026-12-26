@@ -36,6 +36,12 @@
             </intent-filter>
         </activity>
 
+        <!-- Yardımcı kütüphane (2.8.0) oyun açılırken bu ekranı açıp kapatır; tanımlı olmazsa uygulama çöker. -->
+        <activity android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity"
+            android:exported="false">
+            <meta-data android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL" android:value="https://harfcarki.github.io/" />
+        </activity>
+
         <service android:name="com.google.androidbrowserhelper.trusted.DelegationService"
             android:enabled="true" android:exported="true">
             <meta-data android:name="android.support.customtabs.trusted.SMALL_ICON" android:resource="@drawable/ic_notif" />
