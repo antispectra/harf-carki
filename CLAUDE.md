@@ -10,7 +10,7 @@ Son harften isim zinciri oyunu. PWA (tek dosya `index.html`) + Android kabuğu (
 ## Yayın
 - Canlı site: https://harfcarki.github.io (ayrı GitHub hesabı **harfcarki**, depo `harfcarki/harfcarki.github.io`). Bu depodan otomatik yayın yok; canlıya çıkarmak için `index.html`, `sw.js` vb. o depoya yüklenir.
 - Her teslimde `index.html` içindeki `APP_V` ile `sw.js` içindeki `isim-zinciri-vNNN` birlikte 1 artırılır. Ayarlar'ın en altında sürüm görünür.
-- Veri: Firebase projesi `isim-zinciri-aeb8d`. Kurallar değişirse tamamı `firebase-kurallar.txt` olarak verilir.
+- Veri: Firebase projesi `isim-zinciri-aeb8d`. Güvenlik kuralları `firebase-kurallar.txt` içindedir; Firebase konsoluna elle yapıştırılır. Yeni bir yazma yolu eklenirse kural da güncellenir ve emülatörde denenir.
 - Bildirim sunucusu: Cloudflare Worker `harfcarki-bildirim`. Gizli anahtarlar (SA_JSON) asla koda yazılmaz.
 
 ## Android (APK)

@@ -1,0 +1,354 @@
+rules_version = '2';
+// Harf Çarkı — Firestore güvenlik kuralları (v227 ile birlikte çalışır; önce v227 yayınlanır, sonra bu dosya yapıştırılır)
+// Firebase → Firestore Database → Rules: oradaki metnin TAMAMI silinip bu dosyanın TAMAMI yapıştırılır, sonra "Publish".
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    // ---------- ortak ----------
+    function on() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function P(p) { return /databases/$(db)/documents/$(p); }
+    function admin() { return on() && exists(/databases/$(db)/documents/admins/$(me())); }
+    function nowMs() { return request.time.toMillis(); }
+    function new() { return request.resource.data; }
+    function old() { return resource.data; }
+    function user(u) { return get(/databases/$(db)/documents/users/$(u)).data; }
+    function until(d, k) { return d.get(k, null) == null || d[k] <= request.time; }
+    // Hesabı olan ve engelli olmayan üye
+    function active() { return on() && until(user(me()), 'bannedUntil'); }
+    function speaker() { return active() && until(user(me()), 'mutedUntil'); }
+    function isFriend(a, b) { return exists(/databases/$(db)/documents/users/$(a)/friends/$(b)); }
+    function blockedBy(o) { return exists(/databases/$(db)/documents/users/$(o)/blocked/$(me())); }
+    function myName(n) { return n == user(me()).username; }
+    // İstemcinin yazdığı saat en çok 1 saat ileri olabilir
+    function okAt(t) { return t is number && t > 0 && t < nowMs() + 3600000; }
+    function str(s, n) { return s is string && s.size() <= n; }
+    function photoOk(p) { return p is string && ((p.size() > 30 && p.size() < 200000 && p[0:11] == 'data:image/' && !p[0:30].matches('.*[<>"].*')) || shortPhoto(p)); }   // eski hesaplarda fotoğraf doğrudan kayıtta durabilir
+    function shortPhoto(p) { return p.size() < 700
+      && (p == '' || p == 'none' || p.matches('^av:[A-Za-z0-9]+:[a-z0-9]+$') || p.matches('^https://[a-z0-9-]+[.]googleusercontent[.]com/[^<>"]*$')); }
+    function changed() { return new().diff(old()).affectedKeys(); }
+    function mapDiff(k) { return new().get(k, {}).diff(old().get(k, {})).affectedKeys(); }
+
+    // ---------- yönetici ----------
+    match /admins/{u} { allow get: if on() && (me() == u || admin()); allow list: if admin(); allow write: if false; }
+    match /modlog/{id} { allow read: if admin(); allow create: if admin() && new().by == me(); allow update, delete: if false; }
+    match /config/{id} { allow get: if id in ['names', 'announce', 'app'] || on(); allow list, write: if admin(); }
+    match /announcements/{id} { allow read: if on(); allow write: if admin(); }
+    match /events/{id} { allow read: if on(); allow write: if admin(); }
+
+    // ---------- oyuncular ----------
+    function nameFold(s) { return s.replace('I', 'ı').replace('İ', 'i').lower(); }
+    function nameOk(n, k) {
+      return n is string && n.size() >= 3 && n.size() <= 20 && k is string && nameFold(n) == k
+        && (k.matches('^[\\p{Latin}\\p{N}_. ]+$') || !k.matches('.*\\p{Latin}.*'))
+        && !k.matches('.*(harf[ ._]?[cç]ark|adm[iı1]n|y[oö]net[iı]c[iı]|y[oö]net[iı]m|destek|resm[iı]|official|moderat).*');
+    }
+    function nameMine(u) {
+      return nameFold(new().username) == new().unameLower && getAfter(/databases/$(db)/documents/usernames/$(new().unameLower)).data.uid == u;
+    }
+    match /users/{u} {
+      allow read: if on();
+      allow create: if on() && me() == u
+        && new().keys().hasOnly(['username', 'unameLower', 'photo', 'createdAt', 'updatedAt'])
+        && new().createdAt == request.time && photoOk(new().photo) && nameMine(u) && (admin() || nameOk(new().username, new().unameLower));
+      allow update: if admin() || (on() && me() == u
+        && changed().hasOnly(['username', 'unameLower', 'photo', 'updatedAt', 'lastSeen', 'inRoom', 'inRoomAt', 'invFriendsOnly', 'stats', 'gAt'])
+        && (!changed().hasAny(['username', 'unameLower']) || (active() && nameMine(u) && nameOk(new().username, new().unameLower)))
+        && (!('photo' in changed()) || photoOk(new().photo))
+        && (!('lastSeen' in changed()) || okAt(new().lastSeen))
+        && (!('inRoom' in changed()) || str(new().inRoom, 12))
+        && (!('invFriendsOnly' in changed()) || new().invFriendsOnly is bool)
+        && (!('gAt' in changed()) || new().gAt == request.time)
+        && (!('stats' in changed()) || statOk(new().stats, old().get('stats', {}))));
+      allow delete: if admin() || (me() == u && until(old(), 'bannedUntil'));
+
+      function up(n, o, k, max) { return n.get(k, 0) is number && n.get(k, 0) >= o.get(k, 0) && n.get(k, 0) <= o.get(k, 0) + max; }
+      function statOk(n, o) {
+        return n.keys().hasOnly(['pts', 'wins', 'games', 'onGames', 'offGames', 'teamGames', 'rounds', 'playMs', 'lastPlay'])
+          && up(n, o, 'pts', 1000) && up(n, o, 'wins', 1) && up(n, o, 'games', 5) && up(n, o, 'rounds', 200) && up(n, o, 'playMs', 10800000);
+      }
+
+      match /friends/{f} {
+        allow read: if on() && (me() == u || admin());
+        // Yalnız gerçek bir isteği KABUL EDEN iki tarafa da yazar
+        allow create, update: if active() && (me() == u || me() == f) && u != f
+          && exists(/databases/$(db)/documents/friendReqs/$((me() == u ? f : u) + '_' + me()))
+          && new().keys().hasOnly(['name', 'photo', 'at']) && str(new().name, 30) && photoOk(new().photo) && okAt(new().at)
+          && (me() == u || myName(new().name));
+        allow delete: if on() && (me() == u || me() == f);
+      }
+      match /blocked/{b} { allow read, delete: if on() && me() == u; allow create, update: if on() && me() == u && b != u && str(new().name, 30); }
+      match /tokens/{t} {
+        allow read, delete: if on() && me() == u;
+        allow create, update: if on() && me() == u && new().keys().hasOnly(['at', 'lang', 'ua']) && str(new().lang, 8) && str(new().get('ua', ''), 200);
+      }
+      match /inbox/{i} {
+        allow read: if on() && (me() == u || admin()); allow create: if admin(); allow delete: if on() && (me() == u || admin());
+        allow update: if on() && me() == u && changed().hasOnly(['read']) && new().read == true;
+      }
+      match /wall/{w} {
+        allow read: if on() && (me() == u || old().from == me());
+        allow create: if speaker() && new().from == me() && (me() == u || (isFriend(u, me()) && !blockedBy(u)))
+          && new().keys().hasOnly(['from', 'fromName', 'fromPhoto', 'text', 'at']) && myName(new().fromName) && photoOk(new().fromPhoto)
+          && str(new().text, 500) && okAt(new().at);
+        allow update: if false;
+        allow delete: if on() && (me() == u || old().from == me() || admin());
+      }
+    }
+    match /usernames/{k} {
+      allow read: if on();
+      allow create: if on() && new().keys().hasOnly(['uid']) && (admin() || (new().uid == me() && getAfter(/databases/$(db)/documents/users/$(me())).data.unameLower == k));
+      allow update: if false;
+      allow delete: if admin() || (on() && old().uid == me() && until(user(me()), 'bannedUntil'));
+    }
+    match /avatars/{u} {
+      allow read: if on();
+      allow create, update: if active() && me() == u && new().keys().hasOnly(['p', 'at']) && str(new().p, 900000) && new().p[0:11] == 'data:image/';
+      allow delete: if on() && (me() == u || admin());
+    }
+
+    // ---------- arkadaşlık ve davet ----------
+    match /friendReqs/{id} {
+      allow read: if on() && (resource == null || old().from == me() || old().to == me());
+      allow create, update: if active() && new().from == me() && new().to != me() && id == me() + '_' + new().to
+        && new().keys().hasOnly(['from', 'to', 'fromName', 'fromPhoto', 'toName', 'at']) && myName(new().fromName) && photoOk(new().fromPhoto)
+        && str(new().toName, 30) && okAt(new().at) && exists(/databases/$(db)/documents/users/$(new().to)) && !blockedBy(new().to);
+      allow delete: if on() && (resource == null || old().from == me() || old().to == me());
+    }
+    match /invites/{id} {
+      allow read: if on() && (resource == null || old().from == me() || old().to == me());
+      allow create, update: if active() && new().from == me() && new().to != me() && id == new().room + '_' + new().to
+        && new().keys().hasOnly(['room', 'title', 'from', 'fromName', 'fromPhoto', 'to', 'at', 'lobby']) && myName(new().fromName) && photoOk(new().fromPhoto)
+        && str(new().title, 24) && okAt(new().at)
+        && me() in get(/databases/$(db)/documents/rooms/$(new().room)).data.players
+        && !blockedBy(new().to) && (isFriend(new().to, me()) || user(new().to).get('invFriendsOnly', false) != true);
+      allow delete: if on() && (resource == null || old().from == me() || old().to == me());
+    }
+
+    // ---------- özel mesaj: yalnız iki kişi okuyabilir, yönetici bile okuyamaz ----------
+    match /dms/{pid} {
+      function pair() { return pid.split('_'); }
+      function mine() { return on() && me() in pair(); }
+      function other() { return pair()[0] == me() ? pair()[1] : pair()[0]; }
+      function canTalk() { return speaker() && isFriend(other(), me()) && !blockedBy(other()); }
+      allow get: if mine();
+      allow list: if on() && me() in old().members;
+      allow create, update: if mine() && pair().size() == 2 && new().members == pair() && pair()[0] < pair()[1]
+        && new().keys().hasOnly(['members', 'names', 'photos', 'last', 'read', 'dlv', 'act'])
+        && dd('read').hasOnly([me()]) && dd('dlv').hasOnly([me()]) && dd('act').hasOnly([me()])
+        && (!(me() in new().get('read', {})) || okRead(new().read[me()])) && (!(me() in new().get('dlv', {})) || okRead(new().dlv[me()]))
+        && dd('names').hasOnly(pair()) && dd('photos').hasOnly(pair())
+        && (!(me() in dd('names')) || !(me() in new().names) || myName(new().names[me()]))
+        && (!(other() in dd('names')) || (other() in new().names && new().names[other()] == user(other()).username))
+        && (!(me() in dd('photos')) || !(me() in new().photos) || photoOk(new().photos[me()]))
+        && (!(other() in dd('photos')) || (other() in new().photos && photoOk(new().photos[other()])))
+        && (new().get('last', null) == prev().get('last', null) || lastOk());
+      function prev() { return resource == null ? {} : resource.data; }
+      function dd(k) { return new().get(k, {}).diff(prev().get(k, {})).affectedKeys(); }
+      function okRead(t) { return t is number && t < nowMs() + 90000000; }
+      function lastOk() { return new().last.from == me() && str(new().last.t, 120) && okAt(new().last.at)
+        && (canTalk() || (prev().get('last', {}).get('from', '') == me() && new().last.at == prev().last.at)); }
+      match /msgs/{m} {
+        allow read: if mine();
+        allow create: if mine() && canTalk() && new().from == me() && new().keys().hasOnly(['from', 'text', 'at', 'audio', 'img', 'loc', 'rep']) && str(new().text, 500) && okAt(new().at);
+        // Gönderen yalnız siler; iki taraf da yalnız kendi tepkisini değiştirir
+        allow update: if mine() && (
+          (old().from == me() && new().del == true && new().text == '' && changed().hasOnly(['del', 'text', 'audio', 'img', 'loc', 'rep', 'rx'])
+            && !new().keys().hasAny(['audio', 'img', 'loc', 'rep', 'rx']))
+          || (changed().hasOnly(['rx']) && old().get('del', false) != true && mapDiff('rx').hasOnly([me()]) && new().get('rx', {}).get(me(), '👍') in ['❤️', '👍', '😂', '😮', '😢']));
+        allow delete: if false;
+      }
+    }
+
+    // ---------- herkese açık sohbet: kişi başına 3 saniyede bir ----------
+    match /global/{id} {
+      allow read: if on();
+      allow create: if speaker() && new().from == me() && new().keys().hasOnly(['from', 'fromName', 'fromPhoto', 'text', 'at']) && myName(new().fromName)
+        && photoOk(new().fromPhoto) && str(new().text, 300) && okAt(new().at)
+        && getAfter(/databases/$(db)/documents/users/$(me())).data.gAt == request.time
+        && user(me()).get('gAt', timestamp.value(0)) < request.time - duration.value(3, 's');
+      allow update: if false;
+      allow delete: if on() && (old().from == me() || admin());
+    }
+
+    // ---------- odalar ----------
+    match /rooms/{code} {
+      function inRoom() { return me() in old().players; }
+      function host() { return old().host == me(); }
+      function team() { return old().get('mode', '') == 'team'; }
+      function clock(t) { return t is number && t > nowMs() - 20000 && t < nowMs() + 20000; }
+      function pl() { return mapDiff('players'); }
+      function left() { return old().order.toSet().intersection(new().players.keys().toSet()); }   // hâlâ odada olan oyuncular
+      function added() { return new().players.keys().toSet().difference(old().players.keys().toSet()); }
+
+      allow read: if on();
+      allow delete: if on() && (admin() || host());
+      allow create: if active() && code.matches('^[A-Z0-9]{6}$') && new().host == me() && myName(new().hostName) && new().status == 'wait'
+        && new().keys().hasOnly(['host', 'hostName', 'title', 'lock', 'status', 'lang', 'time', 'rounds', 'excl', 'players', 'kicked', 'createdAt', 'hostSeen', 'mode', 'tn'])
+        && str(new().title, 24) && new().lock is bool && str(new().lang, 5) && new().time in [15, 20, 30, 40] && new().rounds in [0, 5, 10] && new().kicked == []
+        && new().players.keys().hasOnly([me()]) && card(new().players[me()]) && okAt(new().hostSeen);
+      allow update: if admin() || (on() && (join() || (inRoom() && (beat() || hostEdit() || start() || again() || spin() || say() || out() || quit() || strike()))));
+
+      function card(p) { return p.keys().hasOnly(['name', 'photo', 'at', 'ts', 'team', 'via']) && myName(p.name) && photoOk(p.photo) && okAt(p.at) && p.ts == request.time && p.get('team', 'a') in ['a', 'b']; }
+
+      // Katılma: kendisi, atılmamış, yer var; şifreli odada davet ya da doğru şifre
+      function join() {
+        return active() && !inRoom() && changed().hasOnly(['players', 'order']) && pl().hasOnly([me()]) && me() in new().players && card(new().players[me()])
+          && !(me() in old().get('kicked', [])) && new().players.size() <= (team() ? 8 : 11)
+          && (!old().get('lock', false) || exists(/databases/$(db)/documents/invites/$(code + '_' + me()))
+            || get(/databases/$(db)/documents/rooms/$(code)/keys/$(me())).data.pw == get(/databases/$(db)/documents/rooms/$(code)/secret/pw).data.pw)
+          && (!('order' in changed()) || (old().status == 'play' && new().order == old().order.concat([me()])));
+      }
+      // Kendi durumu (ekranda mı, son görülme), bekleme odasında takım seçme ve ayrılma
+      function beat() {
+        return changed().hasOnly(['players']) && pl().hasOnly([me()]) && ((old().status == 'wait' && !(me() in new().players))
+          || (me() in new().players && new().players[me()].diff(old().players[me()]).affectedKeys().hasOnly(old().status == 'wait' ? ['here', 'hb', 'team'] : ['here', 'hb'])
+            && new().players[me()].get('hb', 1) < nowMs() + 60000 && new().players[me()].get('team', 'a') in ['a', 'b']));
+      }
+      // Kurucu: atma, takım düzeni, susturma. Oyuncu ekleyemez, puana dokunamaz
+      function hostEdit() {
+        return host() && changed().hasOnly(['players', 'kicked', 'tn', 'hostSeen', 'muted']) && added().size() == 0 && me() in new().players
+          && (old().status == 'wait' || !('players' in changed())) && (!('hostSeen' in changed()) || okAt(new().hostSeen));
+      }
+      function start() {
+        return host() && old().status == 'wait' && new().status == 'play' && added().size() == 0
+          && changed().hasOnly(['players', 'tm', 'tb', 'status', 'gid', 'startAt', 'order', 'scores', 'strikes', 'round', 'used', 'gsd', 'phase', 'spinner', 'phaseAt', 'names', 'alive', 'turn', 'turnAt', 'need', 'letter', 'rot', 'last'])
+          && new().scores.values().toSet().hasOnly([0]) && new().order.size() >= 2 && new().players.keys().hasAll(new().order) && new().scores.keys().toSet() == new().order.toSet()
+          && new().round == 0 && new().phase == 'spin' && new().names == [] && new().used == [] && str(new().gid, 12) && new().gid != old().get('gid', '') && clock(new().startAt)
+          && (!team() || (new().tb.a == 0 && new().tb.b == 0));
+      }
+      function again() {
+        return host() && old().status == 'play' && old().phase == 'end' && new().status == 'wait'
+          && changed().hasOnly(['status', 'phase', 'names', 'gsd', 'alive', 'turn', 'used', 'round', 'last', 'muted', 'tb', 'hostSeen']);
+      }
+      function mayEnd(n) { return n < 2 || team() || (old().rounds > 0 && old().round >= old().rounds) || old().used.size() >= 10; }
+      function spin() {
+        return old().status == 'play' && old().phase == 'spin' && me() in old().order && (
+          (new().phase == 'turn' && changed().hasOnly(['phase', 'letter', 'need', 'dict', 'used', 'round', 'alive', 'startN', 'turn', 'turnAt', 'names', 'gsd', 'rot', 'phaseAt'])
+            && new().round == old().round + 1 && new().used.size() == old().used.size() + 1 && new().names == [] && new().alive.toSet() == left() && new().alive.size() == left().size()
+            && new().alive.size() >= 2 && new().startN == new().alive.size() && new().turn in new().alive && new().turnAt > nowMs() - 10000 && new().turnAt < nowMs() + 30000)
+          || (new().phase == 'end' && changed().hasOnly(['phase', 'phaseAt', 'muted']) && mayEnd(left().size())));
+      }
+      function lastN() { return new().names[new().names.size() - 1]; }
+      function oneMore() { return new().names.size() == (old().names.size() >= 80 ? 80 : old().names.size() + 1); }
+      // Söyleme: yalnız sırası gelen, yalnız kendi puanı, en çok +6
+      function say() {
+        return old().phase == 'turn' && old().turn == me() && me() in old().alive && nowMs() > old().turnAt - 3000
+          && changed().hasOnly(['names', 'scores', 'need', 'turn', 'turnAt']) && oneMore() && lastN().by == me()
+          && (lastN().s == 'ok'
+            ? mapDiff('scores').hasOnly([me()]) && new().scores[me()] == old().scores.get(me(), 0) + lastN().p && lastN().p in [0, 1, 2, 3, 4, 5, 6]
+              && new().turn in old().alive && (new().turn != me() || old().alive.size() < 2) && clock(new().turnAt)
+            : changed().hasOnly(['names']) && lastN().s in ['wrong', 'unk', 'rep']);
+      }
+      // Tur sonucu: puan ya hiç değişmez ya da turu tek başına kazanan +5 alır
+      function result(alive, n) {
+        return (new().phase == 'turn' || (new().phase in ['spin', 'end'] && (alive.size() < 2 || team() || n < 2)))
+          && (new().phase != 'end' || mayEnd(n))
+          && (!('scores' in changed()) || (!team() && alive.size() == 1 && old().phase == 'turn' && new().phase != 'turn' && mapDiff('scores').hasOnly([alive[0]]) && new().scores[alive[0]] == old().scores.get(alive[0], 0) + 5))
+          && (!('tb' in changed()) || (team() && old().phase == 'turn' && new().phase != 'turn' && mapDiff('tb').size() == 1 && new().tb.a + new().tb.b == old().tb.a + old().tb.b + 5))
+          && (new().get('turn', null) == null || new().turn in alive) && (!('turnAt' in changed()) || clock(new().turnAt));
+      }
+      // Elenme: kendisi ya da süresi gerçekten dolmuş olan sıradaki oyuncu
+      function out() {
+        return old().phase == 'turn' && changed().hasOnly(['alive', 'names', 'turn', 'turnAt', 'phase', 'spinner', 'phaseAt', 'last', 'muted', 'tb', 'scores'])
+          && old().alive.hasAll(new().alive) && new().alive.size() == old().alive.size() - 1 && oneMore() && lastN().s == 'out' && !(lastN().by in new().alive) && lastN().by in old().alive
+          && (lastN().by == me() || (lastN().by == old().turn && nowMs() > old().turnAt + 9000)) && result(new().alive, left().size());
+      }
+      // Oyundan çıkma: kendisi, kurucunun attığı ya da 60 saniyedir bağlantısı kopan oyuncu
+      function quit() {
+        return old().status == 'play' && changed().hasOnly(['players', 'kicked', 'host', 'hostName', 'names', 'alive', 'turn', 'turnAt', 'phase', 'spinner', 'phaseAt', 'last', 'muted', 'tb', 'scores'])
+          && oneMore() && lastN().s == 'out' && pl().hasOnly([lastN().by]) && lastN().by in old().players && !(lastN().by in new().players)
+          && (lastN().by == me() || host() || old().players[lastN().by].get('hb', old().players[lastN().by].at) < nowMs() - 60000)
+          && (!('kicked' in changed()) || (host() && new().kicked == old().get('kicked', []).concat([lastN().by])))
+          && (!('host' in changed()) || (old().host == lastN().by && new().host in new().players && new().hostName == new().players[new().host].name))
+          && (!('alive' in changed()) || (old().alive.hasAll(new().alive) && new().alive.toSet() == old().alive.toSet().difference([lastN().by].toSet())))
+          && result(new().get('alive', []), left().size());
+      }
+      function strike() { return changed().hasOnly(['strikes']) && mapDiff('strikes').hasOnly([me()]); }
+
+      match /secret/{s} { allow read, write: if on() && get(/databases/$(db)/documents/rooms/$(code)).data.host == me(); }
+      // Şifre denemesi: kişi başına en çok 10; yanlış deneme de sayılır
+      match /keys/{u} {
+        allow get: if on() && me() == u; allow list, delete: if false;
+        allow create: if active() && me() == u && new().keys().hasOnly(['pw', 'n']) && str(new().pw, 8) && new().n == 1;
+        allow update: if active() && me() == u && new().keys().hasOnly(['pw', 'n']) && str(new().pw, 8) && new().n == old().n + 1 && new().n <= 10;
+      }
+      // Oda sohbeti: chat herkese, chat_a / chat_b yalnız o takıma
+      match /{ch}/{m} {
+        function room() { return get(/databases/$(db)/documents/rooms/$(code)).data; }
+        function teamOf(r) { return me() in r.get('tm', {}) ? r.tm[me()] : r.players[me()].get('team', 'a'); }
+        function seat(r) { return me() in r.players; }
+        function mayRead() { return ch in ['chat', 'chat_a', 'chat_b'] && (admin() || (seat(room()) && (ch == 'chat' || ch == 'chat_' + teamOf(room())))); }
+        function mayWrite(r) { return seat(r) && !(me() in r.get('muted', {})) && (r.get('mode', '') != 'team' ? ch == 'chat' : (r.host == me() || admin() || ch == 'chat_' + teamOf(r))); }
+        allow read: if on() && mayRead();
+        allow create: if speaker() && ch in ['chat', 'chat_a', 'chat_b'] && mayWrite(room()) && new().from == me() && myName(new().fromName)
+          && new().keys().hasOnly(['from', 'fromName', 'text', 'at', 'team']) && str(new().text, 300) && okAt(new().at) && (ch == 'chat' ? !('team' in new()) : 'chat_' + new().team == ch);
+        allow update: if false;
+        allow delete: if ch in ['chat', 'chat_a', 'chat_b'] && admin();
+      }
+    }
+
+    // ---------- sıralama: puan yalnız gerçekten biten bir odadan yazılır ----------
+    match /boards/{p}/u/{u} {
+      function wk(t) { return (t.dayOfYear() - t.dayOfWeek() + 10) / 7; }
+      function pad(n) { return n < 10 ? '0' + string(n) : string(n); }
+      function nowKey(t) {
+        return p == 'm' + string(t.year()) + '-' + pad(t.month()) || p == 'w' + string(t.year()) + '-' + pad(wk(t))
+          || (wk(t) < 1 && p.matches('^w' + string(t.year() - 1) + '-5[23]$')) || (wk(t) == 53 && p == 'w' + string(t.year() + 1) + '-01');
+      }
+      function gain(r, pts, games, wins, gid) {
+        return r.status == 'play' && r.phase == 'end' && r.gid == new().lastGid && r.gid != gid && me() in r.scores && r.scores.size() >= 2
+          && new().pts == pts + r.scores[me()] && new().games == games + 1 && new().wins >= wins && new().wins <= wins + 1
+          && nowMs() - r.startAt > 8000 && r.scores[me()] <= (nowMs() - r.startAt) / 1000 + 10;
+      }
+      allow read: if on();
+      allow create, update: if active() && me() == u && nowKey(request.time + duration.value(3, 'h'))
+        && new().keys().hasOnly(['name', 'photo', 'pts', 'games', 'wins', 'lastGid', 'room', 'at']) && myName(new().name) && photoOk(new().photo) && okAt(new().at)
+        && (resource == null ? gain(get(/databases/$(db)/documents/rooms/$(new().room)).data, 0, 0, 0, '')
+          : gain(get(/databases/$(db)/documents/rooms/$(new().room)).data, old().pts, old().games, old().get('wins', 0), old().lastGid));
+      allow delete: if on() && (admin() || me() == u);
+    }
+    // Şampiyon: yalnız biten dönem, değerler sıralamayla aynı; daha yüksek puanlı biri varsa yanlış kayıt düzelir
+    match /champs/{p} {
+      function b() { return get(/databases/$(db)/documents/boards/$(p)/u/$(new().uid)).data; }
+      function good() { return new().keys().hasOnly(['uid', 'name', 'photo', 'pts', 'games', 'kind', 'per', 'start', 'end', 'at']) && new().per == p && new().kind == p[0:1]
+        && new().pts == b().pts && new().games == b().games && new().name == b().name && new().photo == b().get('photo', '')
+        && new().start is number && new().end is number && new().start < new().end && new().end < nowMs() && new().end > nowMs() - 6480000000; }
+      allow read: if on();
+      allow create: if active() && good();
+      allow update: if active() && good() && new().pts > old().pts && new().start == old().start && new().end == old().end;
+      allow delete: if on() && (admin() || old().uid == me());
+    }
+    match /teamGames/{id} {
+      allow read, delete: if admin();
+      allow create: if active() && new().by == me() && id.matches('^[A-Z0-9]{6}_[a-z0-9]{1,12}$')
+        && get(/databases/$(db)/documents/rooms/$(id.split('_')[0])).data.host == me() && get(/databases/$(db)/documents/rooms/$(id.split('_')[0])).data.gid == id.split('_')[1];
+      allow update: if false;
+    }
+    match /stats/{id} {
+      function step(k, max) { return new().get(k, 0) >= (resource == null ? 0 : old().get(k, 0)) && new().get(k, 0) <= (resource == null ? 0 : old().get(k, 0)) + max; }
+      allow read: if admin();
+      allow create, update: if active() && id.matches('^(total|day_[0-9-]{8,10})$')
+        && new().keys().hasOnly(['teamPlays', 'plays', 'onPlays', 'offPlays', 'rounds', 'playMs', 'games', 'said', 'unknown', 'updatedAt'])
+        && new().updatedAt == request.time && step('plays', 5) && step('teamPlays', 1) && step('onPlays', 5) && step('offPlays', 5) && step('rounds', 200) && step('games', 1) && step('playMs', 10800000);
+    }
+
+    // ---------- öneri, geri bildirim, şikâyet ----------
+    match /suggestions/{id} {
+      allow read, delete: if on() && (admin() || old().uid == me()); allow update: if false;
+      allow create: if active() && new().uid == me() && new().keys().hasOnly(['name', 'lang', 'uid', 'uname', 'createdAt']) && myName(new().uname) && str(new().name, 60) && str(new().lang, 5) && new().createdAt == request.time;
+    }
+    match /feedback/{id} {
+      allow read, delete: if on() && (admin() || old().uid == me());
+      allow create: if active() && id.matches('^[A-Za-z0-9]+$') && new().uid == me() && new().status == 'new' && new().keys().hasOnly(['text', 'imgs', 'uid', 'uname', 'status', 'createdAt', 'ua'])
+        && myName(new().uname) && str(new().text, 3000) && new().imgs is list && new().imgs.size() <= 2 && new().createdAt == request.time;
+      allow update: if admin() || (on() && old().uid == me() && changed().hasOnly(['replySeen']) && new().replySeen == true);
+    }
+    match /reports/{id} {
+      allow read, delete: if on() && (admin() || old().uid == me()); allow update: if admin();
+      allow create: if active() && id.matches('^[A-Za-z0-9]+$') && new().uid == me() && new().target != me() && new().status == 'new' && myName(new().uname) && okAt(new().at)
+        && new().keys().hasOnly(['uid', 'uname', 'target', 'targetName', 'reason', 'text', 'ctx', 'at', 'status']) && str(new().text, 500) && str(new().ctx, 300) && str(new().targetName, 30) && str(new().reason, 12);
+    }
+    // Burada yazmayan her yol kapalıdır.
+  }
+}

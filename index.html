@@ -4625,6 +4625,7 @@ async function joinRoom(code, near, pin){
   if (OL.code) await leaveRoom(true);
   const { F, db } = FB, ref = F.doc(db, 'rooms', code);
   try {
+    if (pin){ const kr = F.doc(db, 'rooms', code, 'keys', me.uid), k = await F.getDoc(kr); await F.setDoc(kr, { pw:String(pin), n:((k.exists() && k.data().n) || 0) + 1 }); }   // kişi başına en çok 10 deneme (kurallar sayar)
     await F.runTransaction(db, async tx => {
       const s = await tx.get(ref);
       if (!s.exists()) throw new Error('none');
@@ -4632,7 +4633,7 @@ async function joinRoom(code, near, pin){
       if ((r.kicked || []).includes(me.uid)) throw new Error('kicked');
       if (r.players && r.players[me.uid]) return;
       const inv = (OL.invites || []).some(x => x.room === code);
-      if (r.lock && !inv && r.host !== me.uid){ if (!pin) throw new Error('needpin'); tx.set(F.doc(db, 'rooms', code, 'keys', me.uid), { pw:String(pin) }); }
+      if (r.lock && !inv && r.host !== me.uid){ if (!pin) throw new Error('needpin'); }
       if (r.status !== 'wait' && r.status !== 'play') throw new Error('started');
       if (Object.keys(r.players || {}).length >= (isTeam(r) ? 8 : 11)) throw new Error(isTeam(r) ? 'nospace' : 'full');
       let tj = isTeam(r) ? { team:teamFree(r) } : {};
@@ -4777,7 +4778,7 @@ function renderAdmRooms(){
 }
 document.addEventListener('click', async e => { const a = e.target.closest('[data-rcdel]'); if (!a || !isAdminUser || !OL.code) return;
   const m = (MSG.rc || []).find(x => x.id === a.dataset.rcdel);
-  try { await FB.F.deleteDoc(FB.F.doc(FB.db, 'rooms', OL.code, 'chat', a.dataset.rcdel)); if (m) logMod('delmsg', m.from, m.fromName || '', { room:OL.code }); } catch(_){ toast(t('netErr')); } });
+  try { await FB.F.deleteDoc(FB.F.doc(FB.db, 'rooms', OL.code, (MSG.rc.find(x => x.id === a.dataset.rcdel) || {}).ch || 'chat', a.dataset.rcdel)); if (m) logMod('delmsg', m.from, m.fromName || '', { room:OL.code }); } catch(_){ toast(t('netErr')); } });
 
 /* Cezalar */
 async function admPen(){
@@ -5202,9 +5203,9 @@ const CH = { w:null, m:null, lw:null, lm:null, cache:new Map() };
 async function ensureChamp(kind, P){
   const { F, db } = FB, ref = F.doc(db, 'champs', P.key);
   let c = await F.getDoc(ref);
-  if (!c.exists()){
+  if (!c.exists() || (P.end < Date.now() && !ensureChamp['k' + P.key])){ ensureChamp['k' + P.key] = 1;
     try { const s = await F.getDocs(F.query(F.collection(db, 'boards', P.key, 'u'), F.orderBy('pts', 'desc'), F.limit(1)));
-      if (s.docs.length){ const b = s.docs[0].data();
+      if (s.docs.length && !(c.exists() && (c.data().pts || 0) >= (s.docs[0].data().pts || 0))){ const b = s.docs[0].data();
         await F.setDoc(ref, { uid:s.docs[0].id, name:b.name || '?', photo:b.photo || '', pts:b.pts || 0, games:b.games || 0, kind, per:P.key, start:P.start, end:P.end, at:Date.now() });
         c = await F.getDoc(ref); } } catch(e){ console.warn('champ', e); }
   }
@@ -5253,7 +5254,7 @@ async function recordBoard(r){
   const pts = Math.min(1000, Math.max(0, Math.round(sc[me.uid] || 0))), top = Math.max(...Object.values(sc).map(Number));
   const tA = isTeam(r) ? teamTot(r, 'a') : 0, tB = isTeam(r) ? teamTot(r, 'b') : 0, wT = tA === tB ? '' : tA > tB ? 'a' : 'b';
   const win = isTeam(r) ? (wT && teamOf(r, me.uid) === wT ? 1 : 0) : (pts > 0 && pts === top ? 1 : 0);
-  const { F, db } = FB, P = perInfo(), mine = myCard();
+  const { F, db } = FB, P = perInfo(), mine = myCard(), rcode = OL.code;
   const playMs = Math.max(0, Math.min(3 * 3600e3, srvNow() - (r.startAt || srvNow())));
   F.updateDoc(F.doc(db, 'users', me.uid), { 'stats.pts':F.increment(pts), 'stats.wins':F.increment(win) }).catch(e => console.warn('stats', e));
   statPlay({ games:1, rounds:Math.max(0, +r.round || 0), ms:playMs, team:isTeam(r) }, 'on');
@@ -5266,8 +5267,8 @@ async function recordBoard(r){
     try { await F.runTransaction(db, async tx => {
       const s = await tx.get(ref);
       if (s.exists()){ const d = s.data(); if (d.lastGid === r.gid) return;
-        tx.update(ref, { pts:(d.pts || 0) + pts, games:(d.games || 0) + 1, wins:(d.wins || 0) + win, lastGid:r.gid, name:mine.name, photo:mine.photo || '', at:Date.now() }); }
-      else tx.set(ref, { name:mine.name, photo:mine.photo || '', pts, games:1, wins:win, lastGid:r.gid, at:Date.now() });
+        tx.update(ref, { pts:(d.pts || 0) + pts, games:(d.games || 0) + 1, wins:(d.wins || 0) + win, lastGid:r.gid, room:rcode, name:mine.name, photo:mine.photo || '', at:Date.now() }); }
+      else tx.set(ref, { name:mine.name, photo:mine.photo || '', pts, games:1, wins:win, lastGid:r.gid, room:rcode, at:Date.now() });
     }); } catch(e){ console.warn('board', e); }
   }
 }
@@ -6581,7 +6582,8 @@ function renderAll(){
 async function sendAll(text){
   const now = Date.now(); if (now - (sendAll.t || 0) < 5000){ toast(ot('allSlow')); $('allIn').value = text; return; } sendAll.t = now;
   const mine = myCard();
-  try { await FB.F.addDoc(FB.F.collection(FB.db, 'global'), { from:me.uid, fromName:mine.name, fromPhoto:mine.photo || '', text:text.slice(0, 300), at:now }); }
+  try { const { F, db } = FB, b = F.writeBatch(db); b.set(F.doc(F.collection(db, 'global')), { from:me.uid, fromName:mine.name, fromPhoto:mine.photo || '', text:text.slice(0, 300), at:now });
+    b.update(F.doc(db, 'users', me.uid), { gAt:F.serverTimestamp() }); await b.commit(); }
   catch(e){ console.warn(e); toast(t('netErr')); }
 }
 function markWallRead(){ const top = MSG.wall[0]; if (top){ try { localStorage.setItem('iz-wall-' + me.uid, top.at); } catch(_){} } msgBadges(); }
@@ -6751,7 +6753,9 @@ async function sendDm(text, audio, img, loc){
     const mref = F.doc(F.collection(db, 'dms', pid, 'msgs'));
     const rq = MSG.reply; if (rq) try { dmReplyClear(); } catch(_){}
     b.set(mref, { from:me.uid, text, at, ...(audio ? { audio } : {}), ...(img ? { img } : {}), ...(loc ? { loc } : {}), ...(rq ? { rep:rq } : {}) });   // v211: yanıtlanan mesajın kısa alıntısı   // v207: sesli mesaj (ses, mesajın içinde saklanır)
-    b.set(F.doc(db, 'dms', pid), { members:[me.uid, f.id].sort(), names:{ [me.uid]:mine.name, [f.id]:f.name }, photos:{ [me.uid]:mine.photo || '', [f.id]:f.photo || '' },
+    const cv = (MSG.dm || []).find(c => c.id === pid) || {}, his = k => (cv[k] || {})[f.id] != null;   // karşı tarafın adını ve fotoğrafını kendisi günceller
+    let hn = ''; if (!his('names')){ const u = await F.getDoc(F.doc(db, 'users', f.id)); hn = (u.exists() && u.data().username) || ''; }
+    b.set(F.doc(db, 'dms', pid), { members:[me.uid, f.id].sort(), names:{ [me.uid]:mine.name, ...(hn ? { [f.id]:hn } : {}) }, photos:{ [me.uid]:mine.photo || '', ...(his('photos') ? {} : { [f.id]:f.photo || '' }) },
       last:{ t:text.slice(0, 80), from:me.uid, at }, read:{ [me.uid]:at } }, { merge:true });
     await b.commit(); notify('dm', 'dms/' + pid + '/msgs/' + mref.id, true).then(r => plog('📤 mesaj bildirimi: ' + (r && typeof r.sent === 'number' ? (r.sent ? 'karşı tarafın ' + r.sent + ' cihazına gönderildi' : 'karşı tarafın kayıtlı cihazı yok (0) — bildirimi açması gerek') : 'sunucu cevabı: ' + JSON.stringify(r).slice(0, 120))));
   } catch(e){ console.warn(e); toast(t('netErr')); }
@@ -6762,15 +6766,22 @@ $('chatPage').querySelector('[data-close]').addEventListener('click', () => { if
 function startRoomChat(code){
   stopRoomChat(); MSG.rc = []; MSG.rcSeen = Date.now();
   const { F, db } = FB;
-  MSG.rcUnsub = F.onSnapshot(F.query(F.collection(db, 'rooms', code, 'chat'), F.orderBy('at', 'desc'), F.limit(60)), s => {
-    MSG.rc = s.docs.map(d => ({ ...d.data(), id:d.id })).filter(x => !isBlk(x.from)).sort((a, b) => a.at - b.at); renderRoomChat();
-  }, e => console.warn('roomchat', e));
+  const got = {}, subs = [], tm = { cur:'' };
+  const sub = ch => F.onSnapshot(F.query(F.collection(db, 'rooms', code, ch), F.orderBy('at', 'desc'), F.limit(60)), s => {
+    got[ch] = s.docs.map(d => ({ ...cutMsg({ ...d.data(), id:d.id }), ch }));
+    MSG.rc = Object.values(got).flat().filter(x => !isBlk(x.from)).sort((a, b) => a._at - b._at); renderRoomChat();
+  }, e => console.warn('roomchat', ch, e));
+  // Takım sohbeti ayrı yerde durur: rakip takımın yazdığı bu telefona hiç inmez
+  MSG.rcTeam = () => { const r = OL.room, t = isTeam(r) && r.players && r.players[me.uid] ? teamOf(r, me.uid) : ''; if (t === tm.cur) return; if (tm.un) tm.un(); if (tm.cur) delete got['chat_' + tm.cur]; tm.cur = t; tm.un = t ? sub('chat_' + t) : null; };
+  subs.push(sub('chat')); MSG.rcTeam();
+  MSG.rcUnsub = () => { subs.forEach(u => u()); if (tm.un) tm.un(); MSG.rcTeam = null; };
   renderRoomChat();
 }
 function stopRoomChat(){ if (MSG.rcUnsub){ MSG.rcUnsub(); MSG.rcUnsub = null; } MSG.rc = []; MSG.rcOpen = false; if ($('rmChat')) $('rmChat').innerHTML = ''; }
 document.addEventListener('focusin', e => { if (e.target && (e.target.id === 'rcIn' || e.target.id === 'offIn' || e.target.id === 'dockIn')){ const rc = e.target.closest('.rc, .mpanel'); if (rc){ clearTimeout(rc._eo); rc.classList.add('emo-on'); } } });
 document.addEventListener('focusout', e => { if (e.target && (e.target.id === 'rcIn' || e.target.id === 'offIn' || e.target.id === 'dockIn')){ const rc = e.target.closest('.rc, .mpanel'); if (rc) rc._eo = setTimeout(() => rc.classList.remove('emo-on'), 350); } });
 function renderRoomChat(){
+  if (MSG.rcTeam) MSG.rcTeam();
   const box = $('rmChat'); if (!box || !OL.code) return;
   if (MSG.rcOpen) MSG.rcSeen = Date.now();
   const RC = MSG.rc.filter(rcVisible), un = RC.filter(m => m.from !== me.uid && m.at > MSG.rcSeen).length;
@@ -6806,7 +6817,7 @@ function rcPh(){ const r = OL.room; if (!isTeam(r)) return ot('msgPh'); if (!rcA
 async function sendRoomChat(text){
   if (!OL.code) return;
   const { F, db } = FB, r = OL.room, to = MSG.rcTo || 'all', tm = !isTeam(r) ? {} : !rcAll() ? { team:teamOf(r, me.uid) } : to === 'all' ? {} : { team:to };
-  try { await F.addDoc(F.collection(db, 'rooms', OL.code, 'chat'), { from:me.uid, fromName:myCard().name, text:text.slice(0, 300), at:Date.now(), ...tm }); }
+  try { await F.addDoc(F.collection(db, 'rooms', OL.code, tm.team ? 'chat_' + tm.team : 'chat'), { from:me.uid, fromName:myCard().name, text:text.slice(0, 300), at:Date.now(), ...tm }); }
   catch(e){ console.warn(e); toast(t('netErr')); }
 }
 $('homeMsgs').onclick = () => openMsgs();
